@@ -1,0 +1,77 @@
+uniform sampler2D mirrorTex, ripple;
+uniform vec3 water, deep, horizon;
+uniform float time, flow, wave, power, crest, fever, halfWidth, night, cruise, boatX, slip, jump;
+varying vec3 wp;
+varying vec4 clip;
+float sq(float x){ return x*x; }
+float band(float x,float w){return 1.-smoothstep(.0,w,abs(x));}
+void main(){
+  vec3 view=normalize(cameraPosition-wp);
+  float dist=distance(cameraPosition,wp);
+  float near=1.-smoothstep(12.,78.,dist);
+  vec2 uv=wp.xz-vec2(0.,flow);
+  float t=mod(time,4096.);
+  vec2 uv1=uv*vec2(.072,.109)+vec2(t*.014,t*.013);
+  vec2 uv2=uv*vec2(.152,.277)+vec2(-t*.026,t*.042);
+  vec4 a=texture2D(ripple,uv1);
+  vec4 b=texture2D(ripple,uv2+a.rg*.041);
+  vec4 c=texture2D(ripple,uv*vec2(.405,.572)-t*.037 + b.rg*.059);
+  vec2 g=(a.xy-.5)*.82+(b.xy-.5)*.49+(c.xy-.5)*.27;
+  float swell=sin(uv.x*.99+uv.y*1.16+t*1.25)*.056+sin(uv.y*1.99-t*2.11+uv.x*.42)*.041;
+  g+=vec2(swell*.68,swell);
+  float energy=.48+wave*.45+.14*power;
+  float d=crest+wp.z;
+  float breaker=smoothstep(-9.,0.,d)*(1.-smoothstep(0.,14.,d));
+  g.y+=breaker*.43;
+  vec3 n=normalize(vec3(g.x*energy,1.,g.y*energy));
+  float fresnel=pow(1.-clamp(dot(n,view),0.,1.),3.);
+  vec2 screen=clip.xy/max(.001,clip.w)*.5+.5;
+  vec2 delta=g*vec2(.048,.093)*(.19+.81*near)*energy;
+  vec3 reflection=texture2D(mirrorTex,clamp(screen+delta,.004,.996)).rgb;
+  reflection=pow(max(reflection,vec3(0.)),vec3(.4545));
+  float shore=abs(wp.x)-halfWidth;
+  float shallows=.27+.41*near+.21*sin(uv.x*.5+uv.y*.22+a.b*2.)+.06*b.b;
+  shallows+=.16*smoothstep(-4.,1.,shore);
+  vec3 base=mix(deep,water,clamp(shallows,.0,1.));
+  base+=vec3(.023,.079,.11)*(g.y+g.x+.5*b.b-.5);
+  float caustics=band(a.b+.33*b.b+.115*c.b-.768,.041);
+  base+=vec3(.01,.06,.051)*caustics*near;
+  float w=clamp(.185+fresnel*.62+.12*night+.12*(1.-near),0.,.84);
+  vec3 col=mix(base,reflection*vec3(.93,1.,1.03),w);
+  vec3 reflected=reflect(-view,n);
+  float spec=max(dot(reflected,normalize(vec3(-.47,.69,-.87))),0.);
+  float sparkle=smoothstep(.784,.897,a.b*.23+b.b*.4+c.b*.37+.14*g.y);
+  float glint=pow(spec,46.)*.20+smoothstep(.996,.9996,spec)*.63;
+  glint+=sparkle*(.45+.55*near);
+  col+=vec3(.97,1.,.96)*glint*(1.-.65*night);
+  vec2 p=wp.xz-vec2(boatX,0.);
+  float tail=max(p.y,0.);
+  p.x+=slip*tail*.29;
+  float shadow=exp(-sq(p.x/.79)-sq((p.y-.11)/1.72));
+  col*=1.-.88*shadow/(1.+jump);
+  float under=length(vec2(p.x,p.y*.46));
+  float foamNoise=a.b*.27+b.b*.29+c.b*.44;
+  float ring=band(under-.84+.076*sin(t*3.1+p.y*2.)+(foamNoise-.5)*.37,.19);
+  float filaments=smoothstep(.43,.63,foamNoise);
+  float idle=(ring*.72*filaments+.26*band(under-1.13+.09*sin(t*2.1+under*5.),.096)*filaments);
+  float bow=abs(p.x)-.65-tail*(.306+.17*power);
+  float streak=band(bow+(a.b-.5)*(.28+.19*tail),.29+.17*tail);
+  float churn=band(p.x+(b.b-.5)*tail*.25,.45+.25*tail)*smoothstep(1.05,1.65,tail);
+  float wake=(streak*(.66+.75*filaments)+churn*(.56+.59*foamNoise))*smoothstep(-1.48,.66,p.y);
+  wake*=1.-smoothstep(2.,12.+power*12.,tail);
+  float split=band(bow-.3-tail*.46+(b.b-.5)*tail*.32,.13+.07*tail)*filaments*smoothstep(0.,1.8,p.y);
+  float foam=idle*(1.-cruise*.62)+cruise*(wake+split);
+  foam=foam*(1.-smoothstep(.0,1.25,jump))+band(shore-.65+(foamNoise-.5)*1.2,.89)*(.35+.64*filaments);
+  foam+=breaker*smoothstep(.29,.56,foamNoise+.12*(1.-smoothstep(0.,3.,abs(d))))*
+        (1.-smoothstep(-.4,6.2,d+(a.g-.5)*3.8));
+  col+=vec3(.07,.24,.23)*breaker;
+  float seam=band(bow-.31+(a.b-.5)*.42,.62+.13*tail)*smoothstep(-.42,.67,p.y);
+  foam+=seam*smoothstep(.62,1.,power)*(1.-smoothstep(2.,9.,tail))*(1.-smoothstep(0.,1.,jump));
+  vec3 froth=mix(vec3(.88,1.,1.),vec3(1.,.91,.27),fever);
+  col=mix(col,froth,clamp(foam,0.,1.));
+  col+=vec3(1.,.62,.02)*fever*(.13+.15*filaments)*near;
+  float fog=1.-exp(-.000052*dist*dist);
+  col=mix(col,horizon,fog*.94);
+  gl_FragColor=vec4(pow(max(col,vec3(.0)),vec3(2.2)),1.);
+  #include <colorspace_fragment>
+}

@@ -1,0 +1,152 @@
+export const PARTS = ['motor', 'rudder', 'hull', 'charm'] as const
+export type Part = (typeof PARTS)[number]
+export type Levels = Record<Part, number>
+export const initialLevels = (): Levels => ({ motor: 1, rudder: 1, hull: 1, charm: 1 })
+
+export const PART_DATA = {
+  motor: {
+    name: 'モーター',
+    cost: 1750,
+    effect: '最高速',
+    names: [
+      '競艇用モーター',
+      'チューニングモーター',
+      'V8エンジン',
+      'ジェットエンジン',
+      'ロケットエンジン',
+      '核融合エンジン',
+      '反物質エンジン',
+      '時空歪曲モーター',
+    ],
+  },
+  rudder: {
+    name: '舵',
+    cost: 750,
+    effect: '旋回力',
+    names: [
+      '標準舵',
+      '高性能舵',
+      '可変式舵',
+      'ベクタースラスト',
+      '慣性制御装置',
+      '重力制御装置',
+      '空間制御装置',
+      '次元制御装置',
+    ],
+  },
+  hull: {
+    name: '船体',
+    cost: 1450,
+    effect: '衝突力',
+    names: [
+      '木製競艇艇',
+      'FRP強化艇',
+      'カーボン艇',
+      '装甲艇',
+      '砕氷艇',
+      '超重量艇',
+      '重力制御艇',
+      '次元圧縮艇',
+    ],
+  },
+  charm: {
+    name: 'アクセサリー',
+    cost: 1150,
+    effect: '賞金',
+    names: [
+      'お守り',
+      '招き猫',
+      '黄金の招き猫',
+      '巨大マグネット',
+      '重力吸引装置',
+      'ブラックホール',
+      '銀河の招き猫',
+      '無限大明神',
+    ],
+  },
+}
+export const EVOLUTIONS = [1, 10, 25, 50, 100, 200, 500, 1000]
+// Growth coefficients for the physical (non-monetary) part bonuses.
+export const UPGRADES = {
+  rudder: { base: 0.09, gain: 0.38, perEvolution: 0.105, grip: 6.8, lateral: 5.5 },
+  hull: { gain: 0.154, perTierSquared: 0.47, shockLevel: 25, wakeLevel: 100 },
+  motor: { initialAcceleration: 0.86, accelerationGain: 0.32, perEvolution: 0.2, maxGain: 3.2 },
+  charm: {
+    magnet: 1.04,
+    magnetGain: 0.075,
+    magnetPerEvolution: 0.73,
+    pickup: 1.36,
+    pickupGain: 0.041,
+    pickupPerEvolution: 0.24,
+    maxPickupGain: 2.35,
+  },
+}
+export const ECONOMY = {
+  // Each price band continues from the previous price. Later growth tracks the combined income curve.
+  prices: [
+    [1, 1.361],
+    [20, 1.255],
+    [47, 1.176],
+    [88, 1.132],
+    [165, 1.105],
+  ] as const,
+  speedGrowth: 1.082,
+  speedEvolution: 1.34,
+  incomeGrowth: 1.063,
+  incomeEvolution: 1.38,
+  speedExponent: 0.57,
+  lapFactor: 25,
+  base: {
+    starting: 300,
+    distance: 84,
+    coin: 31,
+    crown: 143,
+    fuel: 140,
+    boost: 145,
+    double: 180,
+    fever: 270,
+    pass: 73,
+    near: 215,
+    crash: 205,
+    chain: 290,
+    jump: 500,
+    drift: 85,
+    stage: 1200,
+    record: 610,
+    lap: 50000,
+  },
+}
+export const RACE = {
+  fuel: 60,
+  tank: 60,
+  fuelCan: 7,
+  refuelOnStage: 3.5,
+  refuelOnCrash: 0.22,
+  boostDuration: 3.15,
+  boostSpeed: 1.68,
+  doubleDuration: 9,
+  feverDuration: 6.5,
+  feverMaxDuration: 13.5,
+  feverCooldown: 8,
+  feverPayout: 10,
+  feverSpeed: 3,
+  comboWindow: 2.65,
+  comboRamp: 0.006,
+  maxComboMultiplier: 2.3,
+  speed: 80,
+  distanceInterval: 16,
+  scroll: 16,
+  maxScroll: 62,
+  step: 1 / 60,
+  sight: 210,
+}
+export const MILESTONES = [
+  [100, '100 km/h 突破', '1号艇、水しぶきが一段と高くなりました。'],
+  [300, '300 km/h 突破', 'まもなく新幹線を追い越します。'],
+  [500, '高速走行モード', '1号艇、すでに場内から姿が見えません。'],
+  [1225, '音速突破', '1号艇、ただいま音速を突破しております。'],
+  [10000, 'プラズマ発生', '航跡の発光は正常です。'],
+  [40000, '大気圏離脱', 'まもなく大気圏の外に出ます。'],
+  [1079252849, '光速到達', 'ただいま場内時計が止まっております。'],
+  [1079252850, '超空間航行', '写真判定の結果が先に届きました。'],
+] as const
