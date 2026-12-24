@@ -1,0 +1,88 @@
+TAMAGAWA BOATRACING
+Environment data and surface credits
+
+Earth, land and water
+NASA Earth Observatory
+Blue Marble: Next Generation with Topography, July 2004
+Reto Stöckli and the Blue Marble team. NASA MODIS observations.
+https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/
+https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography/july/world.topo.200407.3x5400x2700.jpg
+
+Earth, night lights
+NASA Earth Observatory
+Black Marble 2016, global grayscale, Suomi NPP / VIIRS
+Miguel Román (NASA/GSFC), Joshua Stevens (SSAI).
+https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/
+https://science.nasa.gov/svs/black-marble-2016/
+https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144897/BlackMarble_2016_01deg_gray.jpg
+
+The two Earth datasets are resampled, WebP-encoded and projected on a sphere
+in real time. Illumination, clouds, atmosphere, sea glint and the night-side
+rendering are game effects. The resulting view is simulated. No endorsement
+by NASA, NOAA, the artists or other data providers is implied.
+https://science.nasa.gov/earth/earth-observatory/about-the-eo/
+https://science.nasa.gov/blogs/earth-matters/2012/04/10/share-and-share-alike/
+
+Surface scans from Poly Haven under CC0 1.0 Universal
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Concrete Wall 009 by Charlotte Baglioni
+https://polyhaven.com/a/concrete_wall_009
+
+Rock Face 03 by Dario Barresi (photography) and Rico Cilliers (processing)
+https://polyhaven.com/a/rock_face_03
+
+Worn Plaster Wall by Dimitrios Savva
+https://polyhaven.com/a/worn_plaster_wall
+
+The original 1k diffuse and OpenGL normal images were resampled to
+768 by 768 and compressed to WebP. The shader combines texels with local
+pigment, masonry joints, weathering, sediment and a damp tide line.
+
+Earth Clouds, Solar System Scope
+https://www.solarsystemscope.com/textures/
+https://www.solarsystemscope.com/textures/download/2k_earth_clouds.jpg
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Re-encoded to WebP. The texture is used as a density layer over the globe
+with procedurally deformed coordinates, light extinction and moving shadows.
+
+Westward 3D terrain from Fuchu
+SRTM data courtesy of the U.S. Geological Survey (public domain).
+Mapzen / Tilezen elevation tiles via AWS Open Data, Skadi HGT
+N35E138, N35E139, N36E138 and N36E139. Resampled to a radial height grid
+at the racecourse. Terrain shape includes a spherical curvature correction.
+https://registry.opendata.aws/terrain-tiles/
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+Saturn ring transmission
+NASA Planetary Data System, Ring-Moon Systems Node
+Voyager 2 Photopolarimeter Subsystem, Delta Scorpii stellar occultation
+VG2-SR/UR/NR-PPS-2/4-OCC-V1.0, volume VG_2801, KM005/PS1P01.TAB
+https://pds-rings.seti.org/voyager/pps/profiles.html
+https://pds-rings.seti.org/holdings/volumes/VG_28xx/VG_2801/EASYDATA/KM005/PS1P01.TAB
+https://pds-rings.seti.org/holdings/volumes/VG_28xx/VG_2801/EASYDATA/KM005/PS1P01.LBL
+Public-domain PDS numerical observations. Derived game asset, not a PDS
+science product. The original 5 km, 0.264 micrometre optical depths were
+converted to normal-incidence transmission and area averaged into 2048
+radial bins. The visible-light albedo, phase and shadow model are simulated.
+https://wiki.creativecommons.org/wiki/National_Aeronautics_and_Space_Administration_%28NASA%29_-_Planetary_Data_System
+
+Bright stars
+Hoffleit, D. and Warren, Jr., W.H., 1991. The Bright Star Catalog,
+5th Revised Edition (Preliminary Version). HEASARC table BSC5P (V/50).
+Data provided by the High Energy Astrophysics Science Archive Research
+Center (HEASARC), a service of NASA/GSFC, Astrophysics Science Division.
+https://heasarc.gsfc.nasa.gov/W3Browse/all/bsc5p.html
+https://heasarc.gsfc.nasa.gov/docs/heasarc/data_policy.html
+https://heasarc.gsfc.nasa.gov/xamin/vo/tap/sync
+
+BSC5P is freely available through the archive. TAP query (VOTable BINARY):
+SELECT hr,ra,dec,vmag,bv_color,parallax FROM bsc5p WHERE vmag IS NOT NULL ORDER BY hr
+
+Retained J2000 coordinates, apparent magnitude and B-V colour index for
+9096 catalog entries. The game maps these measurements to point sources.
+The partial colour response of the display, faint background populations,
+distant galaxies, nebulae, and the Milky Way dust model are artistic
+approximations. No NASA or HEASARC endorsement is implied.

@@ -1,0 +1,551 @@
+.racing {
+  --edge: clamp(16px, 5.1vmin, 42px);
+  --hud-left: max(var(--edge), env(safe-area-inset-left));
+  --hud-right: max(var(--edge), env(safe-area-inset-right));
+  --hud-bottom: max(clamp(21px, 4.6dvh, 46px), calc(env(safe-area-inset-bottom) + 10px));
+  --hud-top: max(clamp(16px, 2.9dvh, 32px), calc(env(safe-area-inset-top) + 4px));
+  --fig: clamp(20px, 5.3vmin, 27px);
+  text-shadow: 0 1px 7px #030a11a1;
+  color: #fff;
+  background:
+    linear-gradient(180deg, #05090e88, transparent max(19dvh, calc(var(--hud-top) + 80px))),
+    linear-gradient(0deg, #03080be6, #03080b66 11dvh, transparent 23dvh);
+}
+.readouts,
+.systems {
+  position: absolute;
+  left: var(--hud-left);
+  right: var(--hud-right);
+}
+.readouts {
+  top: var(--hud-top);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.readouts .tool {
+  margin: -6px -9px 0 7px;
+  font-size: 19px;
+  width: 42px;
+  height: 44px;
+  filter: drop-shadow(0 1px 3px #07142078);
+}
+.instruments {
+  flex: 1;
+  min-width: 0;
+  container-type: inline-size;
+  margin-right: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 7px;
+}
+.road,
+.telemetry,
+.readout {
+  display: flex;
+  align-items: center;
+}
+.road {
+  gap: 9px;
+  white-space: nowrap;
+  height: 20px;
+  transition: opacity 0.25s;
+}
+.road b {
+  --label: clamp(12px, 3.2vmin, 16px);
+  font-size: min(var(--label), calc((100cqi - 34px) / var(--letters, 12)));
+  letter-spacing: 0.04em;
+  font-weight: 600;
+}
+#stage-no {
+  color: var(--ink);
+  text-shadow: none;
+  background: var(--ice);
+  border-radius: 1px;
+  display: grid;
+  place-items: center;
+  height: 18px;
+  min-width: 24px;
+  font: 600 14px/1 var(--num);
+  letter-spacing: 0.04em;
+}
+.telemetry {
+  --fig: min(clamp(20px, 5.3vmin, 27px), 10.1cqi);
+  gap: min(13px, 5.3cqi);
+  white-space: nowrap;
+  height: 22px;
+}
+.readout {
+  font: 500 var(--fig)/1 var(--num);
+  align-items: baseline;
+}
+.readout strong {
+  font-weight: 500;
+  display: block;
+}
+.money {
+  gap: 4px;
+}
+.odometer {
+  font-size: calc(var(--fig) * var(--distance-scale, 1));
+}
+.telemetry::before {
+  content: '';
+  width: 1px;
+  background: #fff7;
+  height: 13px;
+  order: 1;
+}
+.money {
+  order: 2;
+}
+.speed {
+  flex: none;
+  white-space: nowrap;
+  align-items: baseline;
+  line-height: 0.84;
+  gap: 5px;
+  font-size: clamp(34px, 9vmin, 53px);
+}
+.speed small {
+  font: 500 clamp(13px, 3.6vmin, 17px)/1 var(--num);
+  opacity: 0.96;
+}
+#news {
+  position: absolute;
+  top: max(calc(var(--hud-top) + 60px), 13dvh);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 96vw;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.28s ease-in;
+  text-shadow:
+    0 1px 7px #00112198,
+    0 1px 3px #06111aa1;
+}
+#news.show {
+  opacity: 1;
+}
+#news::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -38% -42% -52%;
+  background: radial-gradient(ellipse closest-side, #0b121960, transparent);
+}
+.intro #news.show::before {
+  /* Soften fine wires and branches directly behind the two lines of type. */
+  backdrop-filter: blur(2.5px);
+  mask-image: radial-gradient(ellipse closest-side, #000 32%, transparent);
+}
+#news i {
+  font: 500 12px/1.2 var(--num);
+  letter-spacing: 0.26em;
+  white-space: pre;
+  margin-bottom: 6px;
+}
+#news i:not(:empty) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+#news i:not(:empty)::after,
+#news i:not(:empty)::before {
+  content: '';
+  width: 30px;
+  height: 1px;
+  background: #fffb;
+}
+#news b {
+  font-size: clamp(17px, 4.7vmin, 28px);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+#news span:not(:empty) {
+  display: block;
+  margin-top: 4px;
+  font-size: clamp(11px, 2.8vmin, 14px);
+  letter-spacing: 0.035em;
+}
+#news.big b {
+  font: 500 clamp(28px, 8vmin, 44px)/1.1 var(--num);
+  letter-spacing: 0.25em;
+}
+.intro .road {
+  opacity: 0;
+}
+.intro .telemetry {
+  translate: 0 -21px;
+}
+.telemetry {
+  transition: translate 0.26s;
+}
+#loot {
+  position: absolute;
+  top: calc(var(--hud-top) + 56px);
+  left: var(--hud-left);
+}
+.reward {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  position: absolute;
+  width: max-content;
+  white-space: nowrap;
+  animation: cash-credit 1.3s ease-out forwards;
+  text-shadow: 0 1px 4px #000a;
+}
+.reward b {
+  font-size: 11px;
+  font-weight: 500;
+}
+.reward span {
+  font: 500 16px/1 var(--num);
+}
+.reward.major {
+  color: #ffe5be;
+}
+@keyframes cash-credit {
+  0% {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+  13%,
+  48% {
+    opacity: 1;
+    translate: 0 1px;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 22px;
+  }
+}
+.target {
+  --marker: #36584d;
+  position: absolute;
+  transform: translate(-50%, -118%);
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  border: 1px solid #fffe;
+  color: white;
+  background: var(--marker);
+  font-size: 15px;
+  box-shadow: 0 2px 5px #01091255;
+}
+#rare-target {
+  --marker: #886734;
+}
+.target::after {
+  position: absolute;
+  content: '';
+  bottom: -6px;
+  border: 3.5px solid transparent;
+  border-top-color: white;
+}
+.target.left::after {
+  left: -7px;
+  bottom: 8px;
+  rotate: 90deg;
+}
+.target.right::after {
+  right: -7px;
+  bottom: 8px;
+  rotate: -90deg;
+}
+.systems {
+  bottom: var(--hud-bottom);
+}
+.gauges,
+.aux {
+  display: flex;
+  gap: 8%;
+  justify-content: space-between;
+}
+.gauge {
+  width: min(46%, 270px);
+}
+.g-text {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 23px;
+  margin-bottom: 7px;
+}
+.g-text .ico {
+  font-size: 17px;
+}
+.g-text b {
+  margin-left: auto;
+  white-space: nowrap;
+  font: 500 clamp(18px, 4.6vmin, 24px)/1 var(--num);
+}
+.fuel span {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+.fever span {
+  font: 600 15px/1 var(--num);
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+.track,
+.mult {
+  height: 4px;
+  background: rgb(220 230 235/0.29);
+  display: flex;
+}
+.track {
+  mask-image: repeating-linear-gradient(
+    to right,
+    #000 0,
+    #000 calc(10% - 1px),
+    transparent calc(10% - 1px),
+    transparent 10%
+  );
+}
+.track i,
+.mult i {
+  background: currentColor;
+  width: 100%;
+  height: 100%;
+  transform-origin: left;
+  transition: transform 0.095s linear;
+}
+.aux {
+  align-items: flex-end;
+  margin-bottom: 12px;
+  gap: 6px;
+}
+.aux > div:first-child {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  flex-wrap: wrap-reverse;
+}
+#damage,
+#load,
+#double {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+#damage .ico {
+  font-size: 16px;
+}
+#damage b {
+  font: 500 16px/1 var(--num);
+}
+.critical,
+.low {
+  color: var(--warning);
+}
+#double {
+  color: var(--amber);
+}
+.combo {
+  flex: none;
+  text-align: right;
+}
+.combo > div:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.combo span {
+  font: 500 12px/1 var(--num);
+  letter-spacing: 0.14em;
+}
+#combo {
+  font: 500 clamp(25px, 6.7vmin, 32px)/1 var(--num);
+}
+#multiplier {
+  font: 500 18px/1 var(--num);
+  margin-left: 5px;
+  color: #ffe4b9;
+}
+.mult {
+  height: 1px;
+  margin-top: 5px;
+}
+.hot .fever {
+  color: var(--amber);
+}
+.hot::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--amber);
+  animation: appear 0.35s ease-out;
+}
+#guide {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--hud-bottom) + 84px);
+  white-space: nowrap;
+  padding: 9px 14px;
+  font-size: 12px;
+  background: #091116aa;
+  border-radius: 2px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  animation: settle 0.35s ease-out;
+}
+#guide span {
+  margin: 0 6px;
+}
+@media (max-width: 499px) {
+  .speed {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+    min-height: 48px;
+  }
+  .speed small {
+    font-size: 13px;
+    letter-spacing: 0.025em;
+  }
+  .readouts .tool {
+    flex: none;
+  }
+}
+@media (max-width: 364px) {
+  .road {
+    gap: 6px;
+  }
+  .road b {
+    --label: 11px;
+    letter-spacing: 0;
+  }
+  .speed {
+    font-size: 31px;
+  }
+  .telemetry {
+    gap: 8px;
+  }
+  .readouts .tool {
+    margin-left: 2px;
+  }
+  .g-text {
+    gap: 4px;
+  }
+  .g-text b {
+    font-size: 16px;
+  }
+  .fever span {
+    font-size: 13px;
+  }
+  .g-text .ico {
+    font-size: 14px;
+  }
+}
+@media (max-height: 600px) and (orientation: landscape) {
+  .racing {
+    --hud-bottom: max(14px, env(safe-area-inset-bottom));
+    --hud-top: max(10px, env(safe-area-inset-top));
+  }
+  #news {
+    top: calc(var(--hud-top) + 30px);
+  }
+  #news i {
+    display: none !important;
+  }
+  #news b {
+    font-size: 16px;
+  }
+  #news span:not(:empty) {
+    margin-top: 1px;
+  }
+  .gauge {
+    width: min(31%, 215px);
+  }
+  .aux {
+    margin-bottom: 6px;
+  }
+  .g-text {
+    margin-bottom: 4px;
+  }
+  #guide {
+    bottom: var(--hud-bottom);
+    font-size: 10px;
+  }
+  #guide span {
+    display: none;
+  }
+}
+/* The sky carries the route's most distant landmarks. In orbit the temporary
+   commentary stays with the instruments and leaves the centre unobstructed. */
+.orbital #news {
+  left: var(--hud-left);
+  top: calc(var(--hud-top) + 56px);
+  max-width: min(77vw, 380px);
+  transform: none;
+  text-align: left;
+}
+.orbital #news::before {
+  inset: -12px -26px -16px -30px;
+}
+.orbital.intro #news :is(i, b) {
+  display: none;
+}
+.orbital.intro .road {
+  opacity: 1;
+}
+.orbital.intro .telemetry {
+  translate: none;
+}
+.orbital #news b {
+  font-size: 15px;
+}
+.orbital #news.big b {
+  font-size: 23px;
+}
+.orbital #news span:not(:empty) {
+  margin: 3px 0 0;
+  font-size: 12px;
+}
+.orbital.intro .road::after {
+  content: '';
+  width: min(23px, 5cqi);
+  height: 1px;
+  background: currentColor;
+  opacity: 0.8;
+  animation: stage-accent 0.42s ease-out;
+  transform-origin: left;
+}
+@keyframes stage-accent {
+  from {
+    transform: scaleX(0);
+  }
+}
+.orbital #news.show ~ #loot,
+.intro #loot {
+  visibility: hidden;
+}
+@media (max-width: 370px) {
+  .orbital.intro .road::after {
+    display: none;
+  }
+  .orbital #news span:not(:empty) {
+    font-size: 11px;
+  }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .orbital #news {
+    max-width: min(33vw, 332px);
+    top: calc(var(--hud-top) + 52px);
+  }
+  .orbital #news span:not(:empty) {
+    font-size: 11px;
+  }
+}
