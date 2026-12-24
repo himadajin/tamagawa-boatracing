@@ -65,6 +65,8 @@ Lv.10、25、50、100、200、500、1,000で進化し、その先はレベルが
 
 ## ビルドと公開
 
+GitHub Pagesへの公開には GitHub Actions を使います。`main`向けのPull Requestと`main`へのpushで、整形チェック、テスト、ビルドを実行します。`main`へのpushでは、成功したビルド成果物をPagesへデプロイします。初回はリポジトリの **Settings → Pages → Build and deployment → Source** を **GitHub Actions** に設定してください。`main`の保護ルールで、Pull Request経由の変更と **CI / build** チェックの成功を必須にします。
+
 ```sh
 npm run build
 npm run preview
