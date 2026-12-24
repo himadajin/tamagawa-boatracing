@@ -1,6 +1,7 @@
 import './ui/style.css'
 import './ui/hud.css'
 import './ui/panels.css'
+import type { Detail } from './render/camera'
 import { GameRenderer } from './render/renderer'
 import { buy, D, format, partName, type Batch } from './game/economy'
 import { freshSave, newRecords, parseSave, settle, Storage, type Save, type Quality } from './game/save'
@@ -10,18 +11,19 @@ import { Input } from './game/input'
 import { Sound } from './audio/sound'
 import { title } from './ui/title'
 import { Hud } from './ui/hud'
-import { garageScreen, refreshGarage } from './ui/garage'
+import { garageScreen, refreshGarage, inspectionScreen } from './ui/garage'
 import {
   confirmScreen,
   nextTarget,
   pauseScreen,
   recordsScreen,
   resultScreen,
+  resultView,
   rollResult,
   settingsScreen,
 } from './ui/screens'
 
-type Screen = 'home' | 'race' | 'garage' | 'pause' | 'result' | 'records' | 'settings' | 'confirm'
+type Screen = 'home' | 'race' | 'garage' | 'inspect' | 'pause' | 'result' | 'records' | 'settings' | 'confirm'
 const ui = document.querySelector<HTMLElement>('#ui')!
 const canvas = document.querySelector<HTMLCanvasElement>('#sea')!
 const loading = document.querySelector<HTMLElement>('#loading')!
@@ -39,6 +41,9 @@ class Game {
   private backTo: 'home' | 'pause' = 'home'
   private imported: Save | null = null
   private countUp?: (now: number) => void
+  private scoreLayout = new ResizeObserver(() => {
+    if (this.screen === 'result') this.redraw = true
+  })
   private checkpointAt = 0
   private toastTimer = 0
   private previous = 0
@@ -94,13 +99,14 @@ class Game {
     if (!this.store.available) this.toast('自動保存ができません。設定から書き出せます。')
   }
   private frame = (now: number) => {
-    const dt = this.previous ? Math.min(0.15, (now - this.previous) / 1000) : 1 / 60
+    const interval = this.previous ? (now - this.previous) / 1000 : 1 / 60
+    const dt = Math.min(0.15, interval)
     if (document.hidden || this.contextLost) {
       requestAnimationFrame(this.frame)
       return
     }
     const active = this.screen === 'race'
-    const frozen = !active && this.screen !== 'home' && this.screen !== 'garage'
+    const frozen = !active && this.screen !== 'home' && this.screen !== 'garage' && this.screen !== 'inspect'
     this.countUp?.(now)
     if ((frozen && !this.redraw) || (!active && !this.redraw && dt < 1 / 34)) {
       requestAnimationFrame(this.frame)
@@ -125,7 +131,14 @@ class Game {
         this.checkpointAt = r.elapsed + 2
       }
     }
-    this.view.draw(frozen ? 0 : raceDt, r, this.screen === 'garage', !frozen)
+    if (this.screen === 'result') this.view.resultView = resultView(ui)
+    this.view.draw(
+      frozen ? 0 : raceDt,
+      r,
+      this.screen === 'garage' || this.screen === 'inspect',
+      !frozen,
+      interval,
+    )
     if (r) {
       if (active) this.hud!.targets(r, this.view.project)
       r.events.length = 0
@@ -150,7 +163,8 @@ class Game {
     el.className = 'toast' + (evolution ? ' special' : '')
     el.setAttribute('role', 'status')
     el.textContent = message
-    document.body.append(el)
+    const anchor = ui.querySelector('.garage') ?? document.body
+    anchor.append(el)
     this.toastTimer = window.setTimeout(() => el.remove(), evolution ? 1910 : 1330)
   }
 
@@ -160,9 +174,12 @@ class Game {
     this.redraw = true
     this.previous = 0
     this.countUp = undefined
+    this.scoreLayout.disconnect()
+    this.view.resultView = undefined
     const save = this.save
     document.querySelector('.toast')?.remove()
     if (screen === 'home' || screen === 'garage') this.run = null
+    this.view.focus(screen === 'inspect' ? 'hull' : null)
     this.sound.screen(screen === 'race' ? 'race' : this.run && screen !== 'result' ? 'pause' : 'menu')
     switch (screen) {
       case 'home':
@@ -170,6 +187,9 @@ class Game {
         break
       case 'garage':
         ui.innerHTML = garageScreen(save, this.batch)
+        break
+      case 'inspect':
+        ui.innerHTML = inspectionScreen(save)
         break
       case 'pause':
         ui.innerHTML = pauseScreen()
@@ -209,6 +229,7 @@ class Game {
     if (!this.run || !['race', 'pause'].includes(this.screen)) return
     const r = this.run.result()
     const records = newRecords(this.save, r)
+    const previousTitle = this.save.title
     this.save = settle(this.save, r, this.run.milestones)
     this.store.put(this.save)
     this.show('result')
@@ -216,7 +237,9 @@ class Game {
       r,
       records,
       nextTarget(this.save, this.run.bouncedOffTanker && !this.run.tankers, r),
+      this.save.title === previousTitle ? null : this.save.title,
     )
+    this.scoreLayout.observe(ui.querySelector('.result')!)
     this.countUp = rollResult(ui, r, performance.now())
     if (this.save.settings.reduced) this.countUp(Infinity)
     this.sound.play('cash')
@@ -226,6 +249,7 @@ class Game {
     else if (this.screen === 'pause') this.show('race')
     else if (this.screen === 'settings') this.show(this.backTo)
     else if (this.screen === 'confirm') this.show('settings')
+    else if (this.screen === 'inspect') this.show('garage')
     else if (this.screen !== 'home') this.show('home')
   }
 
@@ -242,7 +266,7 @@ class Game {
     if (result.evolves) {
       this.view.rebuild(this.save.levels)
       this.sound.play('evolve')
-      this.toast('進化！ ' + partName(part, result.to), true)
+      this.toast(partName(part, result.to) + ' に進化', true)
     } else {
       this.sound.play('purchase')
       this.toast(PART_DATA[part].name + '　Lv.' + format(result.level) + ' → ' + format(result.to))
@@ -260,6 +284,15 @@ class Game {
         break
       case 'stats':
         this.show('records')
+        break
+      case 'inspect':
+        this.show('inspect')
+        break
+      case 'focus':
+        this.view.focus(button.dataset.focus as Detail)
+        for (const item of ui.querySelectorAll('[data-focus]'))
+          item.setAttribute('aria-pressed', String(item === button))
+        ui.querySelector('.inspect-name')!.textContent = button.dataset.name!
         break
       case 'race':
         this.race()

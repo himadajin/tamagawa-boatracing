@@ -1,75 +1,92 @@
 import * as T from 'three'
-import { type Item, type Entity, entity, isCoin, isGold, isObstacle, isTanker } from '../game/course'
+import { distantRacer } from './boat'
+import { Fleet } from './fleet'
+import { REFLECTED_RACER } from './visibility'
+import { breccia } from './orbitalDebris'
+import { iceSkin } from './ice'
+import {
+  GATE_OFFSET,
+  type Item,
+  type Entity,
+  entity,
+  isCoin,
+  isObstacle,
+  isTanker,
+  SHIPS,
+} from '../game/course'
 import type { Race } from '../game/race'
-import { crestDistance, swellHeight } from '../game/stages'
-import { clamp } from '../game/math'
+import { driftAngle, type WakeField } from './hydrodynamics'
+import { smooth } from '../game/math'
 import { Model, PI, TAU } from './geometry'
-import { Trails } from './trails'
+import { surfaceMaterial } from './materials'
+import { trainingRamp, fuelCan } from './equipment'
 import { coinModel } from './token'
-import { container, loads, vessel } from './vessels'
+import { container, deckLoad, liquidTank } from './marine'
+import { vessel } from './vessels'
 
 const white = 0xfff9e1
-function pickup(kind: Item, wide: boolean) {
+function pickup(kind: Item) {
   const m = new Model()
   if (kind === 'ramp') {
-    const w = wide ? 32 : 4.68
-    m.box(0x103681, [0, 0.278, 0], [w, 0.47, 3.7], [0.285, 0, 0])
-    m.box(0xff7810, [0, 0.549, 0], [w * 0.94, 0.094, 3.6], [0.285, 0, 0])
-    for (let j = 0; j < 3; j++)
-      for (const s of [-1, 1]) {
-        const z = j * 1.016 - 1.04
-        for (let i = wide ? -3 : 0; i <= (wide ? 3 : 0); i++) {
-          m.quad(
-            white,
-            [i * 4.39, 1.09 - j * 0.286, z - 0.484],
-            [i * 4.39 + 1.58 * s, 0.902 - j * 0.286, z + 0.162],
-            [i * 4.39 + 1.58 * s, 0.783 - j * 0.286, z + 0.567],
-            [i * 4.39, 0.969 - j * 0.286, z - 0.078],
-          )
-        }
-        m.box(0xffe837, [s * w * 0.47, 0.658, 0], [0.117, 0.13, 3.77], [0.285, 0, 0])
-      }
+    trainingRamp(m)
   } else if (kind === 'boost') {
+    // A paired timing gate. Breakaway illuminated arrows sit outside the driving line.
     for (const s of [-1, 1]) {
-      m.box(0x054fcc, [s * 2.182, 1.078, 0], [0.296, 2.27, 0.361])
-      m.box(0x00f2ff, [s * 2.181, 1.09, 0.195], [0.173, 2.16, 0.062])
-      m.rod(0x00efff, [s * 2.181, 2.15, 0], [s * 1.35, 3.165, 0], 0.185)
-      m.box(white, [s * 2.178, 0.252, 0], [0.671, 0.501, 0.97])
-      for (let j = 0; j < 3; j++)
+      const x = s * GATE_OFFSET
+      m.cylinder(0x222a2e, [x, 0.074, 0], 0.293, 0.34, 0.274, undefined, 14)
+      m.torus(0xd6dfd8, [x, 0.23, 0], 0.216, 0.048, [PI / 2, 0, 0], TAU, 16)
+    }
+    for (let i = 0; i < 3; i++)
+      for (const s of [-1, 1]) {
         m.box(
-          j === 2 ? 0x10efff : white,
-          [s * 0.64, 0.148, j * 1.05 - 1.16],
-          [1.563, 0.077, 0.387],
+          i === 2 ? 0x327888 : 0x9fafab,
+          [s * 0.61, 0.022, i * 0.86 - 0.91],
+          [1.464, 0.034, 0.193],
           [0, -s * 0.58, 0],
         )
-    }
-    m.box(0x00eaff, [0, 3.15, 0], [2.856, 0.317, 0.286])
-    for (let i = 0; i < 2; i++)
-      for (const s of [-1, 1])
-        m.box(white, [s * 0.365, 3.473 - i * 0.465, 0.174], [0.921, 0.206, 0.156], [0, 0, -s * 0.562])
+      }
   } else if (kind === 'fuel') {
-    m.round(0x02cd6e, [0, 0, 0], [1.016, 1.237, 0.558], 0.125)
-    m.box(0x026e57, [0.267, 0.678, 0], [0.371, 0.195, 0.33], [0, 0, -0.223])
-    m.round(0xe0ffe7, [-0.168, 0.621, 0], [0.571, 0.245, 0.271], 0.076)
-    m.box(0x087b45, [-0.168, 0.65, 0], [0.348, 0.112, 0.28])
-    m.box(0x116d56, [0, 0, 0.278], [0.784, 0.828, 0.054])
-    m.box(white, [0, 0, 0.335], [0.593, 0.183, 0.051])
-    m.box(white, [0, 0, 0.338], [0.185, 0.591, 0.053])
+    fuelCan(m)
   } else {
     const doubled = kind === 'double'
-    m.cylinder(doubled ? 0x9a36f3 : 0xff4721, [0, 0, 0], 0.666, 0.666, 0.19, [PI / 2, 0, 0], 8)
-    m.torus(doubled ? 0xefacff : 0xffd84b, [0, 0, 0.104], 0.549, 0.054, undefined, TAU, 8)
+    m.cylinder(doubled ? 0x4b475b : 0x833a21, [0, 0, 0], 0.666, 0.666, 0.19, [PI / 2, 0, 0], 8)
+    m.torus(doubled ? 0xa49bb8 : 0xb18e57, [0, 0, 0.104], 0.549, 0.054, undefined, TAU, 8)
     if (doubled) {
       for (const s of [-1, 1]) m.box(white, [-0.207, 0, 0.114], [0.41, 0.081, 0.061], [0, 0, (s * PI) / 4])
       for (let i = 0; i < 3; i++) m.box(white, [0.16, 0.234 - i * 0.234, 0.112], [0.267, 0.084, 0.042])
       for (const s of [-1, 1])
         m.box(white, [0.248 * s * 0.414 + 0.16, 0.124 * s, 0.112], [0.075, 0.269, 0.043])
     } else {
-      m.rock(0xfff432, [0, -0.091, 0.15], [0.268, 0.335, 0.116])
-      m.rock(white, [-0.061, 0.133, 0.159], [0.143, 0.283, 0.085], [0, 0, 0.37])
-      m.rock(white, [0.123, 0.093, 0.163], [0.104, 0.222, 0.089], [0, 0, -0.487])
+      m.box(white, [-0.08, 0.162, 0.141], [0.084, 0.405, 0.073], [0, 0, -0.62])
+      m.box(white, [0.082, -0.161, 0.141], [0.084, 0.405, 0.073], [0, 0, -0.62])
+      m.box(white, [0, 0, 0.147], [0.377, 0.087, 0.068])
+      for (let j = 0; j < 9; j++) {
+        const a = (j * TAU) / 9
+        m.rod(
+          0xdecdac,
+          [0.44 * Math.cos(a), 0.44 * Math.sin(a), 0.094],
+          [0.44 * Math.cos(a), 0.44 * Math.sin(a), 0.133],
+          0.031,
+          0.031,
+          6,
+        )
+      }
     }
   }
+  return m.geometry()
+}
+
+function gatePost() {
+  const m = new Model()
+  m.cylinder(0x4a5557, [0, 1.034, 0], 0.051, 0.083, 2.13)
+  m.box(0x183540, [0, 1.23, 0], [0.39, 1.64, 0.124])
+  for (const side of [-1, 1]) {
+    m.box(0x75bdd1, [side * 0.19, 1.23, 0.067], [0.028, 1.64, 0.023])
+    for (let j = 0; j < 3; j++)
+      m.box(0xcfeded, [0.083 * side, 0.783 + j * 0.382, 0.073], [0.217, 0.056, 0.017], [0, 0, -side * 0.668])
+  }
+  m.box(0x96a4a3, [0, 2.09, 0], [0.41, 0.081, 0.162])
+  m.box(0xbac4bd, [0, 0.297, 0.001], [0.206, 0.071, 0.178])
   return m.geometry()
 }
 
@@ -90,6 +107,7 @@ class Batch {
     temp.scale.set(sx, sy, sz)
     temp.updateMatrix()
     this.mesh.setMatrixAt(this.mesh.count++, temp.matrix)
+    return temp.matrix
   }
   flush() {
     this.mesh.visible = this.mesh.count > 0
@@ -102,199 +120,234 @@ class Batch {
 }
 export class Traffic {
   root = new T.Group()
-  private trails = new Trails(this.root)
-  private batches = new Map<string, Batch>()
-  private ships = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
-  private lights = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })
-  private shadow: Batch
-  private wake: Batch
-  private glint: Batch
-  private beams: Batch
-  private cargo: Batch
-  private tint = new T.Color()
+  private close?: Fleet
+  prepareFleet(boat?: ConstructorParameters<typeof Fleet>[0]) {
+    if (this.close) return
+    this.close = new Fleet(boat)
+    this.root.add(this.close.mesh)
+    this.provision(this.close.mesh)
+  }
+  releaseContext() {
+    this.close?.release()
+  }
 
-  constructor() {
-    this.cargo = new Batch(this.root, container(), this.ships, 92)
-    this.shadow = new Batch(
-      this.root,
-      new T.CircleGeometry(1, 16).rotateX(-PI / 2),
-      new T.MeshBasicMaterial({
-        color: 0x002445,
-        transparent: true,
-        opacity: 0.3,
-        depthWrite: false,
-      }),
-      192,
-    )
-    const water = new Model()
-    for (const s of [-1, 1])
-      for (let i = 0; i < 3; i++) {
-        water.quad(
-          0xe8fcff,
-          [s * 0.5, 0.06, 0],
-          [s * (0.7 + i * 0.092), 0.069, 0.74],
-          [s * (1.32 + i * 0.24), 0.067, 3.9 - i * 0.35],
-          [s * 0.65, 0.07, 0.813],
-        )
-      }
-    this.wake = new Batch(
-      this.root,
-      water.geometry(),
-      new T.MeshBasicMaterial({
-        vertexColors: true,
-        transparent: true,
-        depthWrite: false,
-        opacity: 0.45,
-        side: T.DoubleSide,
-      }),
-      90,
-    )
-    const star = new Model()
-    for (let i = 0; i < 4; i++) {
-      const a = (PI * i) / 2
-      star.quad(
-        0xfff9c8,
-        [Math.sin(a) * 0.46, Math.cos(a) * 0.46, 0],
-        [Math.cos(a) * 0.07, -Math.sin(a) * 0.07, 0],
-        [-Math.sin(a) * 0.065, -Math.cos(a) * 0.065, 0],
-        [-Math.cos(a) * 0.07, Math.sin(a) * 0.07, 0],
-      )
+  private batches = new Map<string, Batch>()
+  private ships = surfaceMaterial('hull')
+  private lights = new T.MeshStandardMaterial({
+    vertexColors: true,
+    metalness: 0.28,
+    roughness: 0.39,
+    side: T.DoubleSide,
+    emissive: 0x0c1010,
+  })
+  private posts = new Batch(this.root, gatePost(), this.lights, 64)
+  private cargo: Batch
+  private tanks: Batch
+  private tint = new T.Color()
+  private offset = new T.Matrix4()
+  private placement = new T.Matrix4()
+
+  private prepared = new WeakSet<T.Material>()
+  private sighted = new WeakSet<Entity>()
+  constructor(private provision: (mesh: T.InstancedMesh) => void) {
+    this.cargo = new Batch(this.root, container(), this.ships, 160)
+    // Enable instanced tinting before precompilation, even with an empty hold.
+    this.tanks = new Batch(this.root, liquidTank(), this.ships, 160)
+    for (const batch of [this.cargo, this.tanks]) {
+      batch.mesh.setColorAt(0, this.tint)
+      batch.mesh.layers.enable(4)
     }
-    this.glint = new Batch(this.root, star.geometry(), this.lights, 206)
-    const flame = new T.CylinderGeometry(0.28, 1, 1, 12, 1, true)
-    this.beams = new Batch(
-      this.root,
-      flame,
-      new T.MeshBasicMaterial({
-        color: 0xffd215,
-        transparent: true,
-        opacity: 0.32,
-        side: T.DoubleSide,
-        depthWrite: false,
-        blending: T.AdditiveBlending,
-      }),
-      5,
-    )
   }
 
   prepareStart() {
     this.batch(entity('coin', 0, 0))
+    this.batch(entity('boost', 0, 0))
     for (let lane = 1; lane <= 5; lane++) this.batch(entity('racer', 0, 0, lane, lane))
   }
 
-  private batch(e: Entity) {
-    const empty = !!e.flight && isTanker(e.kind)
-    const key = empty ? e.kind + '-empty' : e.kind === 'racer' || e.kind === 'ramp' ? e.kind + e.lane : e.kind
+  private batch(e: Entity, far = false, secondary = false) {
+    const varied =
+      isTanker(e.kind) ||
+      e.kind === 'fishing' ||
+      e.kind === 'lantern' ||
+      e.kind === 'gondola' ||
+      e.kind === 'log'
+    const style = varied ? e.id % 3 : 0
+    const compact = far && (isCoin(e.kind) || e.kind === 'racer' || e.kind === 'gold')
+    const name = varied
+      ? e.kind + style
+      : e.kind === 'racer' || e.kind === 'meteor' || e.kind === 'iceberg'
+        ? e.kind + e.lane
+        : e.kind
+    const key = secondary ? name + '-reflection' : compact ? name + '-far' : name
     if (!this.batches.has(key)) {
+      if (secondary) {
+        const proxy = new Batch(this.root, this.batch(e).mesh.geometry, this.ships, 16)
+        proxy.mesh.layers.set(REFLECTED_RACER)
+        proxy.mesh.layers.enable(4)
+        this.batches.set(key, proxy)
+        return proxy
+      }
       if (isCoin(e.kind)) {
-        const { geo, material } = coinModel(e.kind === 'crown')
-        const batch = new Batch(this.root, geo, material, 460)
-        this.batches.set(key, batch)
-        return batch
+        const { near, far: distant, material } = coinModel(e.kind === 'crown')
+        this.batches.set(name, new Batch(this.root, near, material, 460))
+        this.batches.set(name + '-far', new Batch(this.root, distant, material, 460))
+        return this.batches.get(key)!
       }
       const ship = isObstacle(e.kind)
-      const geo = isObstacle(e.kind) ? vessel(e.kind, e.lane, empty) : pickup(e.kind, e.lane === 2)
-      this.batches.set(key, new Batch(this.root, geo, ship ? this.ships : this.lights, 48))
+      const geo = compact
+        ? distantRacer(e.kind === 'gold' ? 6 : e.lane)
+        : isObstacle(e.kind)
+          ? vessel(e.kind, e.lane, style)
+          : pickup(e.kind)
+      this.batches.set(
+        key,
+        new Batch(
+          this.root,
+          geo,
+          e.kind === 'lantern'
+            ? surfaceMaterial('cabin')
+            : e.kind === 'iceberg'
+              ? iceSkin
+              : e.kind === 'meteor'
+                ? breccia
+                : e.kind === 'log'
+                  ? surfaceMaterial('timber')
+                  : ship
+                    ? this.ships
+                    : this.lights,
+          48,
+        ),
+      )
+      if (ship) this.batches.get(key)!.mesh.layers.enable(4)
     }
     return this.batches.get(key)!
   }
-  private throwCargo(e: Entity, low: boolean) {
-    const stack = loads[e.kind === 'bullion' ? 'bullion' : 'tanker']
-    const f = e.flight,
-      mesh = this.cargo.mesh
-    for (let j = 0; j < stack.length; j += low ? 2 : 1) {
-      if (mesh.count >= mesh.instanceMatrix.count) break
-      const item = stack[j],
-        angle = j * 2.4 + e.id
-      const x = e.x + item.x + f * (item.x * 2 + Math.cos(angle) * 10 - e.vx * 0.53)
-      const y = item.y + f * (8 + 5 * Math.sin(angle + 0.49) - 14 * f)
-      const z = -e.z + item.z + f * (Math.sin(angle) * 12.5 - 2)
-      if (y < 0 || z > 3) continue
+  // Use one instanced hold for all carriers. The ship transform includes
+  // its wave-induced pitch and roll. Keep it until the moment of impact.
+  private stowCargo(e: Entity, ship: T.Matrix4) {
+    for (const item of deckLoad(e.id, e.kind === 'bullion')) {
+      const mesh = (item.tank ? this.tanks : this.cargo).mesh
+      if (mesh.count >= mesh.instanceMatrix.count) continue
+      this.offset.makeTranslation(item.x, item.y, item.z)
       mesh.setColorAt(mesh.count, this.tint.setHex(item.color))
-      this.cargo.add(
-        x,
-        y,
-        z,
-        f * Math.sin(j * 7) * 6.7,
-        f * ((j % 8) - 4),
-        f * Math.cos(angle) * 6.2,
-        1 - clamp(f - 0.86) * 1.36,
-      )
+      mesh.setMatrixAt(mesh.count++, this.placement.multiplyMatrices(ship, this.offset))
     }
   }
-  update(r: Race, low: boolean) {
+  private throwCargo(e: Entity, field: WakeField) {
+    const loads = field.impacts.cargo.released(e)
+    if (!loads) return
+    for (const item of loads) {
+      const mesh = (item.tank ? this.tanks : this.cargo).mesh
+      const p = item.transform.elements
+      if (p[13] < -4 || p[14] > 10 || mesh.count >= mesh.instanceMatrix.count) continue
+      mesh.setColorAt(mesh.count, this.tint.setHex(item.color))
+      mesh.setMatrixAt(mesh.count++, item.transform)
+    }
+  }
+  update(r: Race, low: boolean, field: WakeField, camera: T.PerspectiveCamera, pixels: number) {
     for (const b of this.batches.values()) b.mesh.count = 0
-    this.cargo.mesh.count =
-      this.shadow.mesh.count =
-      this.wake.mesh.count =
-      this.glint.mesh.count =
-      this.beams.mesh.count =
-        0
-    const t = r.elapsed,
-      crest = crestDistance(r.place)
+    if (this.close) this.close.mesh.count = 0
+    this.cargo.mesh.count = this.tanks.mesh.count = this.posts.mesh.count = 0
+    const t = r.elapsed
+    const frustum = 1 / camera.projectionMatrix.elements[0]
+    const focal = 0.5 * pixels * camera.projectionMatrix.elements[5]
+    const nearHull = low ? 17 : Math.max(31, focal * 0.032)
+    const nearCoin = low ? 7 : Math.max(10, focal * 0.012)
+    const cockpit = low ? 0 : Math.max(10, focal * 0.0107)
+    let provisioned = false
     for (const e of r.course.entities) {
       const k = e.kind,
         x = e.x,
         z = -e.z,
         phase = t * 3.2 + e.id * 4.6
       const coin = isCoin(k)
-      if (z < -(low ? 116 : 173) || z > (isTanker(k) ? 17 : 10) || (coin && z < -(low ? 58 : 92))) continue
-      if (k === 'ramp' && e.lane === 3) continue
-      const ocean = swellHeight(crest, e.z, x)
-      const b = this.batch(e)
+      if (z < -(low ? 116 : 173)) {
+        // The course generator sees at least 37 m beyond the render limit.
+        // Provision at most one new hull per frame, then warm its instanced
+        // shader independently of the matching non-instanced dockside ship.
+        if (!provisioned && k !== 'racer' && k !== 'pier' && isObstacle(k) && !this.sighted.has(e)) {
+          this.sighted.add(e)
+          const mesh = this.batch(e, true).mesh
+          const material = mesh.material
+          if (!Array.isArray(material) && !this.prepared.has(material)) {
+            this.prepared.add(material)
+            this.provision(mesh)
+          }
+          provisioned = true
+        }
+        continue
+      }
+      if (z > (isTanker(k) ? 23 : 11) || (coin && z < -(low ? 58 : 92))) continue
+      if (k === 'ramp' && e.lane > 1) continue
+      if (k === 'pier') continue
+      // An InstancedMesh has a single bounding volume. Cull individual
+      // instances conservatively, allowing for a rolling hull and its reflection.
+      const extent = isObstacle(k) ? Math.hypot(SHIPS[k].length, SHIPS[k].width) : coin ? 0.25 : 3.1
+      const tangent = Math.max(0, camera.position.z - z + camera.position.y + extent) * frustum
+      if (!e.flight && Math.abs(x - camera.position.x) > tangent + extent + 1.15) continue
+      const ocean =
+        coin && e.lane === 4 && field.drop.active ? field.drop.reward(z, r.pace) : field.height(x, z)
+      // Main, reflection and below-water passes may see the same racer.
+      // Only pay for the detailed rig once, when the cockpit is large enough.
+      const detailed =
+        (k === 'racer' || k === 'gold') &&
+        this.close?.available &&
+        Math.hypot(x - camera.position.x, camera.position.z - z, e.y - camera.position.y) < cockpit
+      const b = this.batch(e, -z > (coin ? nearCoin : nearHull), detailed)
       if (isObstacle(k)) {
-        const ship = e.velocity > 0
-        const tilt = ship ? 0.026 * Math.sin(phase) : 0
         const air = e.flight
-        if (air && isTanker(k)) this.throwCargo(e, low)
-        const spin = air * Math.PI * (isTanker(k) ? 0.94 : 1.99)
-        b.add(x, e.y + tilt + ocean, z, air * 0.894, air ? air * e.vx * 0.142 : -e.vx * 0.029, spin + tilt)
-        if (k !== 'pier') {
-          const s = isTanker(k) ? 3.14 : k === 'racer' || k === 'gold' ? 0.86 : 1.45
-          this.shadow.add(x, 0.074 + ocean, z, 0, 0, 0, s, 1, s * 2.18)
-          if (ship && !air && !low) this.wake.add(x, 0.01 + ocean, z + s * 0.94, 0, 0, 0, s, 1, s)
-        }
-        if (isGold(k)) {
-          this.beams.add(x, 5, z, 0, 0, 0, 2, 10, 2)
-          for (let j = 0; j < 6; j++)
-            this.glint.add(
-              x + Math.sin(j + t) * 2,
-              1 + ((j * 0.69 + t) % 3.74),
-              z + Math.sin(j * 37),
-              0,
-              0,
-              phase * 0.3,
-              0.45 + 0.65 * Math.sin(phase + j) ** 2,
-            )
-        }
-      } else if (k === 'boost' || k === 'ramp') b.add(x, 0.091 + ocean, z)
-      else {
-        const y = e.y + ocean + (coin ? 0.81 : 1.08) + 0.11 * Math.sin(phase)
-        if (coin && e.pull && !low) this.trails.add(e, r.boat, y - e.y)
-        const size = k === 'crown' ? 1.43 : coin ? 1 : 1.04
-        const angle = coin ? 1.124 * Math.sin(t * 3.48 + e.id * 0.67) : 0.23 * Math.sin(phase)
-        b.add(x, y, z, -0.16, angle, 0.09 * Math.sin(phase), size)
-        if (!e.pull && z > -45) this.shadow.add(x, 0.079 + ocean, z, 0, 0, 0, size * 0.418, 1, size * 0.366)
-        const flash = clamp((Math.sin(phase) - 0.67) * 3)
-        if ((flash > 0 || k === 'crown') && z > -55)
-          this.glint.add(
-            x + 0.18 * size,
-            y + 0.247 * size,
-            z + 0.15,
-            0,
-            0,
-            t * 0.66,
-            (flash * 0.52 + (k === 'crown' ? 0.39 : 0)) * size,
+        if (air && isTanker(k)) {
+          this.throwCargo(e, field)
+          // Roll away from the impact, lift the transom and keep yaw small.
+          // A large yaw rate sweeps a 30 m keel back across the chase lens.
+          const arc = Math.sin((Math.PI * air) / 1.26)
+          const sink = smooth((air - 1.03) / 0.23) * 3.75
+          b.add(
+            x,
+            e.y + ocean - sink,
+            z,
+            -0.236 * arc,
+            air * e.vx * 0.013,
+            -Math.sign(e.vx || 1) * air * 2.54,
           )
+        } else if (air) {
+          b.add(x, e.y + ocean, z, air * 0.894, air * e.vx * 0.142, air * Math.PI * 1.99)
+        } else {
+          const waterline = SHIPS[k]
+          const { level, pitch, roll } = field.support(x, z, ocean, waterline.width, waterline.length, e)
+          const ship = b.add(x, e.y + level, z, pitch, -driftAngle(e), roll)
+          if (ship && isTanker(k)) {
+            field.impacts.cargo.stowed(e, ship)
+            this.stowCargo(e, ship)
+          }
+        }
+        if (detailed) this.close!.add(k === 'gold' ? 6 : e.lane, temp.matrix)
+      } else if (k === 'boost') {
+        b.add(x, 0.091 + ocean, z)
+        for (const side of [-1, 1]) {
+          const flex = Math.max(0, side * (e.gateFlex ?? 0))
+          this.posts.add(x + side * GATE_OFFSET, 0.321 + ocean - 0.18 * flex, z, -1.59 * flex)
+        }
+      } else if (k === 'ramp') b.add(x, 0.091 + ocean, z)
+      else {
+        const y = e.y + ocean + (coin ? 0.443 : k === 'fuel' ? 0.346 : 0.577) + 0.052 * Math.sin(phase)
+        const size = k === 'crown' ? 1.12 : coin ? 0.846 : k === 'fuel' ? 1 : 0.513
+        const angle = coin ? 0.67 * Math.sin(t * 2.27 + e.id * 0.67) + e.pull * 3.6 : 0.12 * Math.sin(phase)
+        b.add(x, y, z, -0.15, angle, 0.045 * Math.sin(phase), size)
       }
     }
+    this.posts.flush()
+    this.close?.flush()
     for (const b of this.batches.values()) b.flush()
-    if (this.cargo.mesh.count) this.cargo.mesh.instanceColor!.needsUpdate = true
-    this.trails.flush()
-    this.cargo.flush()
-    this.shadow.flush()
-    this.wake.flush()
-    this.glint.flush()
-    this.beams.flush()
+    for (const batch of [this.cargo, this.tanks]) {
+      if (batch.mesh.count) {
+        const color = batch.mesh.instanceColor!
+        color.clearUpdateRanges()
+        color.addUpdateRange(0, batch.mesh.count * 3)
+        color.needsUpdate = true
+      }
+      batch.flush()
+    }
   }
 }

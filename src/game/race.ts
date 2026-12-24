@@ -1,6 +1,6 @@
 import { ECONOMY, MILESTONES, RACE, type Levels } from './balance'
 import { Boat } from './boat'
-import { chainContact, collision, swept, updateEntity } from './collision'
+import { chainContact, collision, swept, updateEntity, deflectMarker } from './collision'
 import {
   Course,
   pullPoint,
@@ -38,7 +38,7 @@ export type GameEvent =
   | { type: 'earn'; amount: D; label: string; important: boolean }
   | { type: 'message'; title: string; line: string; priority: number; keep: boolean }
   | { type: 'sound'; cue: Cue }
-  | { type: 'burst'; effect: Burst; x: number; z: number; y: number; count: number }
+  | { type: 'burst'; effect: Burst; x: number; z: number; y: number; count: number; source?: Obstacle }
   | { type: 'bump'; strength: number }
 export interface Result {
   cash: D
@@ -152,10 +152,11 @@ export class Race {
   private message(title: string, line = '', priority = 1, keep = false) {
     this.events.push({ type: 'message', title, line, priority, keep })
   }
-  private burst(effect: Burst, x = this.boat.x, z = 0, count = 14, y = 0.6) {
+  private burst(effect: Burst, x = this.boat.x, z = 0, count = 14, y = 0.6, source?: Obstacle) {
     this.events.push({
       type: 'burst',
       effect,
+      source,
       x,
       z,
       y,
@@ -210,7 +211,10 @@ export class Race {
   private collect(e: Entity) {
     const kind = e.kind as Item
     const b = this.boat
-    e.removed = true
+    // Fixed installations remain in the water behind the boat. Subsequent
+    // physics steps must never grant the same jump or turbo twice.
+    if (kind === 'boost' || kind === 'ramp') e.passed = true
+    else e.removed = true
     if (isCoin(kind)) {
       const rich = kind === 'crown'
       this.coins++
@@ -252,6 +256,8 @@ export class Race {
   }
 
   private pickup(e: Entity, dt: number) {
+    if (e.kind === 'boost') deflectMarker(e, this.boat)
+    if (e.passed) return
     const b = this.boat,
       coin = isCoin(e.kind)
     if (e.pull > 0) {
@@ -296,7 +302,15 @@ export class Race {
     const big = isTanker(kind)
     if (big) {
       this.tankers++
-      e.vx *= 1.46
+      // A glancing blow acts on the near edge of the deck. The ship parts
+      // from the projected course, even if a chain arrived from the far side.
+      // Adding the player's steering velocity here can cancel the entire
+      // impulse and pin a capsizing hull to the player's sightline.
+      const half = data.width,
+        b = this.boat
+      e.strike = clamp(b.x + clamp(0.19 * b.vx, -half, half) - e.x, -half, half)
+      e.x0 = e.x
+      e.vx = (Math.sign(-e.strike) || direction) * (5.4 + (e.id % 4) * 1.04)
       e.flySpeed = this.boat.speed * 0.95 + 16
     }
     if (isBoat(kind)) this.flips++
@@ -320,7 +334,7 @@ export class Race {
       true,
     )
     this.cue(big ? 'heavy' : isGold(kind) ? 'cash' : 'flip')
-    this.burst(big ? 'explosion' : 'impact', e.x, e.z, big ? 49 : 19)
+    this.burst(big ? 'explosion' : 'impact', e.x, e.z, big ? 49 : 19, 0.6, kind)
     this.burst('gold', e.x, e.z, isGold(kind) ? 52 : 12)
     if (big) this.message('タンカー撃破！', '1号艇と接触、タンカーの方が転覆しました。', 4)
     if (isGold(kind)) {
@@ -390,7 +404,7 @@ export class Race {
       if (e.flight) {
         if (e.flight > 1.258) {
           this.burst('wave', e.x, e.z)
-          this.burst('foam', e.x, e.z, 24)
+          this.burst('foam', e.x, e.z, 24, 0.6, isObstacle(e.kind) ? e.kind : undefined)
           e.removed = true
         } else if (e.chain < 12) {
           for (let j = 0; j < limit; j++) {

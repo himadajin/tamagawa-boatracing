@@ -1,21 +1,24 @@
 import { clamp, mix, randomStream } from './math'
+import { RAIL, FALLS } from './landmarks'
 import { locate, WAVE_TILES, type StageId } from './stages'
 
+// Dimensions are half beam and half waterline length in metres.
 export const SHIPS = {
   racer: { width: 0.68, length: 1.54, armor: 1.83, bounty: 1, speed: 0.39 },
   gold: { width: 0.72, length: 1.55, armor: 1.38, bounty: 14, speed: 0.29 },
-  fishing: { width: 1.23, length: 3.13, armor: 3.83, bounty: 3, speed: 0.24 },
-  lantern: { width: 1.39, length: 3.88, armor: 4.5, bounty: 4, speed: 0.21 },
-  gondola: { width: 0.79, length: 3.11, armor: 2.42, bounty: 2, speed: 0.18 },
-  treasure: { width: 1.55, length: 3.58, armor: 2.9, bounty: 22, speed: 0.21 },
-  tanker: { width: 2.96, length: 9.65, armor: 12.9, bounty: 15, speed: 0.11 },
-  bullion: { width: 3.07, length: 9.65, armor: 14, bounty: 85, speed: 0.12 },
+  fishing: { width: 1.28, length: 3.46, armor: 3.83, bounty: 3, speed: 0.24 },
+  lantern: { width: 1.43, length: 5.985, armor: 4.5, bounty: 4, speed: 0.21 },
+  gondola: { width: 0.78, length: 5.425, armor: 2.42, bounty: 2, speed: 0.18 },
+  treasure: { width: 1.415, length: 3.625, armor: 2.9, bounty: 22, speed: 0.21 },
+  tanker: { width: 4.57, length: 15.24, armor: 12.9, bounty: 15, speed: 0.11 },
+  bullion: { width: 4.57, length: 15.24, armor: 14, bounty: 85, speed: 0.12 },
   log: { width: 2.33, length: 0.51, armor: 2.55, bounty: 2, speed: 0 },
   iceberg: { width: 2.01, length: 1.94, armor: 7.2, bounty: 6, speed: 0 },
   meteor: { width: 1.54, length: 1.63, armor: 8, bounty: 7, speed: 0 },
-  pier: { width: 0.86, length: 1.33, armor: Infinity, bounty: 0, speed: 0 },
+  pier: { width: 1.46, length: 5.94, armor: Infinity, bounty: 0, speed: 0 },
 }
 export type Obstacle = keyof typeof SHIPS
+export const GATE_OFFSET = 2.18
 export type Item = 'coin' | 'crown' | 'fuel' | 'boost' | 'double' | 'fever' | 'ramp'
 export type Kind = Obstacle | Item
 export const isObstacle = (k: Kind): k is Obstacle => k in SHIPS
@@ -42,6 +45,10 @@ export interface Entity {
   chain: number
   flight: number
   flySpeed: number
+  /** Line of impact on the deck, in metres from its centre. */
+  strike?: number
+  /** Signed flex of the port or starboard breakaway boost marker. */
+  gateFlex?: number
   pull: number
   pullX: number
   pullY: number
@@ -73,7 +80,7 @@ export function entity(kind: Kind, x: number, z: number, id = 1, lane = 1): Enti
   }
 }
 
-/** The simulation and the translucent collection trail sample exactly the same arc. */
+/** Arc followed by an item when the pickup radius pulls it in. */
 export function pullPoint(
   e: Entity,
   x: number,
@@ -89,16 +96,6 @@ export function pullPoint(
 }
 
 export const TILE = 60
-export function bridge(stage: StageId, tile: number) {
-  return (
-    (stage === 'river' && tile % 4 === 1) ||
-    (stage === 'canal' && tile % 4 === 2) ||
-    (stage === 'rainbow' && tile % 6 === 3) ||
-    (stage === 'venice' && tile % 3 === 1)
-  )
-}
-export const pierOffset = (stage: StageId) => (stage === 'river' ? 6.2 : stage === 'rainbow' ? 10.3 : 4.9)
-
 /** All placements are relative to the player, including the first pack at the line. */
 export class Course {
   entities: Entity[] = []
@@ -171,12 +168,12 @@ export class Course {
     while (this.nextTile < position + sight) {
       const at = locate(this.nextTile + 1)
       const tile = Math.floor(at.offset / TILE)
-      if (bridge(at.stage.id, tile)) {
-        for (const side of [-1, 1])
-          this.spawn('pier', side * pierOffset(at.stage.id), this.nextTile + 30 - position)
-      }
-      if (at.stage.id === 'falls' && (tile === 1 || tile === 5)) {
-        this.ramp(this.nextTile + 26 - position, 0, pace, true)
+      if (at.stage.id === 'river' && tile === Math.floor(RAIL.at / TILE))
+        this.spawn('pier', RAIL.pierX, this.nextTile + (RAIL.at % TILE) - position)
+      if (at.stage.id === 'falls') {
+        for (const at of [FALLS.brink, FALLS.rapid])
+          if (tile === Math.floor(at / TILE))
+            this.ramp(this.nextTile + (at % TILE) - position, 0, pace, true, false, at === FALLS.brink)
       }
       if (at.stage.id === 'pacific' && WAVE_TILES.includes(tile)) {
         this.ramp(this.nextTile + 30 - position, 0, pace, false, true)
@@ -187,7 +184,7 @@ export class Course {
           this.spawn('crown', Math.sin(j * 1.04) * 2.4, this.nextTile + 36 + j * 2.9 - position)
       }
       if (at.stage.id === 'bay' && tile === 1)
-        this.spawn('tanker', -3.55, this.nextTile + 27 - position, pace * 0.105)
+        this.spawn('tanker', -6.45, this.nextTile + 27 - position, pace * 0.105)
       this.nextTile += TILE
     }
     while (this.cursor < position + sight) {
@@ -271,13 +268,15 @@ export class Course {
             )
           this.special = 'コイン大漁区間！'
         } else {
+          // Stagger teams between rows, so adjacent riders in the same
+          // column do not all wear the same bib. Keep spawn timing and RNG.
           for (let j = 0; j < 20; j++)
             this.spawn(
               'racer',
               clamp(((j % 5) - 2) * 3, -open, open),
               z + Math.floor(j / 5) * 6.3,
               pace * 0.31,
-              1 + (j % 5),
+              1 + ((j + 2 * Math.floor(j / 5)) % 5),
             )
           this.special = '大船団が接近中！'
         }
@@ -286,12 +285,13 @@ export class Course {
       this.cursor += segment
     }
   }
-  private ramp(z: number, x: number, pace: number, big: boolean, swell = false) {
+  private ramp(z: number, x: number, pace: number, big: boolean, swell = false, drop = false) {
     this.spawn('ramp', x, z).lane = swell ? 3 : big ? 2 : 1
     const time = big ? 2.3 : 1.36
     for (let i = 1; i <= 7; i++) {
       const a = i / 8
       const obj = this.spawn(i === 4 ? 'crown' : 'coin', x, z + time * pace * a)
+      if (drop) obj.lane = 4
       obj.y = (big ? 7 : 2.85) * 4 * a * (1 - a)
     }
   }

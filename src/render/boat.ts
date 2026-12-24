@@ -1,577 +1,527 @@
 import * as T from 'three'
-import { mix, clamp } from '../game/math'
+import { clamp, mix } from '../game/math'
 import { tier } from '../game/economy'
 import type { Levels } from '../game/balance'
-import { Model, PI, TAU, group, panel, sign, surface, texture, type Vec } from './geometry'
+import { Model, PI, TAU, group, panel, sign, surface, type Vec } from './geometry'
+import { finishModel, applyDecals } from './materials'
+import { buildDriver, rivalDriver, SUITS, raceNumber } from './driver'
+import { controls } from './controls'
+import { engine, clampBracket, rivalDrive } from './engine'
+export { SUITS }
 
-export const SUITS = [0xf7fbff, 0x243146, 0xee2823, 0x0862ce, 0xffcc08, 0x00a660]
-const white = 0xfffdf4,
-  navy = 0x092141,
-  black = 0x0c1622,
-  red = 0xf32a22,
-  gold = 0xffb408
-const rubber = 0x202835,
-  metal = 0x7f97aa,
-  edge = 0xdae6ec
+const ivory = 0xedece5,
+  graphite = 0x242c32,
+  black = 0x121719,
+  trim = 0x9e8353,
+  silver = 0xb9bcb8
 const sides = [-1, 1]
-const liveries = [red, 0x008df3, 0xf32147, 0xffb210, 0x00cbde, 0xc335ff, 0x2dfdac, 0x5371ff]
-
-function width(z: number) {
-  const t = clamp((-z - 0.25) / 1.67)
-  return (0.745 - Math.max(0, z - 0.38) * 0.075) * (1 - 0.943 * t * t ** 0.67)
+const bow = -1.745,
+  stern = 1.15
+function beam(z: number) {
+  const u = clamp((-z - 0.14) / 1.605)
+  return 0.668 * (1 - 0.969 * u ** 1.56) * (1 - 0.097 * clamp((z - 0.26) / 0.89))
 }
-const deck = (z: number) => 0.321 + 0.107 * clamp((-z - 0.4) / 1.52) ** 2 - Math.max(0, z - 0.85) * 0.085
-const keel = (z: number) => -0.115 + 0.46 * clamp((-z - 0.6) / 1.32) ** 2.18
+const deck = (z: number) => 0.284 + 0.122 * clamp((-z - 0.33) / 1.415) ** 2 - 0.047 * clamp((z - 0.78) / 0.37)
+const keel = (z: number) => -0.078 + 0.399 * clamp((-z - 0.53) / 1.215) ** 2
+export const FIN = { height: 0.072, chord: 0.26 }
+function planingSurface(body: Model, metal: Model, paint: number, detail: boolean) {
+  // Flat planing boards, sealed outer seams and a thin replaceable shoe.
+  // These are visible in the garage reflections and on airborne racers.
+  const n = detail ? 44 : 13
+  const widths = [0, 0.045, 0.563, 0.589, 0.772, 0.813, 0.84]
+  const colours = [0x98998b, 0xb9b6a3, 0x666862, 0xacaa98, paint, 0x585c5b]
+  for (const side of sides) {
+    for (let k = 0; k < colours.length; k++) {
+      body.surface(colours[k], n, 1, (u, v) => {
+        const z = mix(bow, stern, u),
+          f = mix(widths[k], widths[k + 1], v)
+        return [side * beam(z) * f, keel(z), z]
+      })
+    }
+    body.surface(0x73766f, n, 3, (u, v) => {
+      const z = mix(-1.27, stern, u),
+        t = Math.sin(PI * v)
+      return [side * (0.571 + v * 0.031) * beam(z), keel(z) - 0.011 * t * Math.min(1, u * 12), z]
+    })
+    metal.box(0x707572, [0.043 * side, -0.079, -0.232], [0.053, 0.006, 0.311])
+    for (let i = 0; i < 4; i++) {
+      const z = i * 0.087 - 0.36
+      metal.cylinder(silver, [side * 0.043, -0.084, z], 0.008, 0.008, 0.005, undefined, 6)
+    }
+    if (detail)
+      for (let i = 0; i < 18; i++) {
+        const z = -1.146 + 0.127 * i
+        metal.cylinder(
+          silver,
+          [side * beam(z) * 0.718, keel(z) - 0.002, z],
+          0.005,
+          0.005,
+          0.004,
+          undefined,
+          6,
+        )
+      }
+    // Half-moon tracking fin amidships. The chord is parallel to the keel.
+    metal.surface(side === 1 ? 0x818885 : 0x9e9e91, detail ? 24 : 9, 2, (u, v) => {
+      const a = PI * u
+      return [
+        side * (0.0037 - 0.0026 * v),
+        keel(-0.23) - FIN.height * v * Math.sin(a),
+        -0.23 - 0.5 * FIN.chord * Math.cos(a),
+      ]
+    })
+  }
+  metal.box(0x888b87, [0, -0.077, -0.23], [0.079, 0.006, 0.312])
+  metal.box(0x676b65, [0, -0.077, 1.042], [0.803, 0.008, 0.039])
+}
 
-function shell(m: Model, color: number, stripe: number, detail: boolean) {
-  const n = detail ? 36 : 12
+function shell(body: Model, rail: Model, kit: number, paint: number, detail: boolean) {
+  planingSurface(body, rail, paint, detail)
+  const n = detail ? 48 : 16
   const cuts = [
-    [0, 0.73],
-    [0.2, 0.88],
-    [0.37, 0.94],
-    [0.41, 0.945],
-    [0.65, 0.995],
-    [0.815, 1.01],
-    [0.935, 1.003],
-    [1, 0.97],
+    [0, 0.84],
+    [0.27, 0.93],
+    [0.345, 0.98],
+    [0.41, 1],
+    [0.47, 0.99],
+    [0.554, 0.971],
+    [0.91, 0.965],
+    [1, 0.964],
   ]
-  const paint = [navy, gold, navy, stripe, color, 0xffbe10, 0xffe388]
+  const colors = [graphite, black, trim, ivory, graphite, paint, kit > 1 ? graphite : trim]
   for (const side of sides) {
-    for (let i = 1; i < cuts.length; i++) {
-      m.surface(paint[i - 1], n, 1, (u, v) => {
-        const z = mix(-1.92, 1.31, u),
-          [y, x] = cuts[i - 1 + v]
-        return [side * width(z) * x, mix(keel(z), deck(z), y), z]
+    for (let i = 0; i < colors.length; i++) {
+      body.surface(colors[i], n, 1, (u, v) => {
+        const z = mix(bow, stern, u),
+          [f, x] = cuts[i + v]
+        return [side * beam(z) * x, mix(keel(z), deck(z), f), z]
       })
     }
-    // Raised sponsons and the painted splash rail along each chine.
-    m.surface(0xf7ad09, n, 4, (u, v) => {
-      const z = mix(-1.75, 1.26, u),
-        t = Math.sin(PI * u) ** 0.55
-      return [
-        side * width(z) * (0.73 + 0.16 * Math.sin(v * PI) * t),
-        keel(z) + 0.12 * (1 - v) * t - 0.063 * v * t,
-        z,
-      ]
+    // A raised spray rail runs along the chine, tapering into the stem.
+    body.surface(kit > 1 ? graphite : ivory, n, 3, (u, v) => {
+      const z = mix(bow + 0.05, stern, u)
+      return [side * beam(z) * (0.964 + 0.036 * Math.sin(PI * v)), mix(keel(z), deck(z), 0.29 + 0.124 * v), z]
     })
+    for (let j = 0; j < 4; j++) {
+      const edges = [0, 0.687, 0.741, 0.906, 0.964]
+      body.surface([paint, graphite, paint, trim][j], n, 2, (u, v) => {
+        const z = mix(bow, stern, u),
+          x = mix(edges[j], edges[j + 1], v)
+        return [side * x * beam(z), deck(z) + (1 - x * x) * 0.037, z]
+      })
+    }
+    // Coaming has a raised lip, a painted fascia and a dark inner lining.
+    for (let j = 0; j < 3; j++)
+      body.surface([paint, kit > 1 ? graphite : trim, graphite][j], 21, 1, (u, v) => {
+        const z = mix(-0.762, 1.073, u),
+          k = j + v
+        const h = (0.137 + 0.066 * Math.sin(u * PI)) * Math.min(1, u * 4.6, 0.18 + (1 - u) * 4.2)
+        return [side * beam(z) * [0.79, 0.734, 0.663, 0.64][k], deck(z) + 0.01 + h * [0, 1, 1, 0][k], z]
+      })
     if (detail) {
-      for (let i = 0; i < 11; i++) {
-        const z = -1.52 + i * 0.267
-        m.orb(metal, [side * (width(z) * 0.88), deck(z) + 0.005, z], [0.013, 0.011, 0.013], undefined, 7)
+      for (let i = 0; i < 15; i++) {
+        const z = -1.34 + i * 0.173
+        rail.orb(silver, [side * beam(z) * 0.884, deck(z) + 0.01, z], [0.007, 0.004, 0.007], undefined, 7)
       }
-    }
-  }
-  m.surface(navy, n, 1, (u, v) => {
-    const z = mix(-1.92, 1.31, u)
-    return [(v * 2 - 1) * width(z) * 0.73, keel(z), z]
-  })
-  for (const z of [-1.92, 1.31]) {
-    m.surface(z > 0 ? navy : stripe, 1, 1, (u, v) => [
-      (2 * u - 1) * width(z) * mix(0.75, 0.97, v),
-      mix(keel(z), deck(z), v),
-      z,
-    ])
-  }
-  // The cockpit is a dark inset flanked by raised, tapered side decks.
-  const lanes = [0, 0.078, 0.136, 0.63, 0.76, 0.9, 0.97]
-  for (const side of sides) {
-    for (let i = 1; i < lanes.length; i++) {
-      m.surface([stripe, navy, color, navy, color, gold][i - 1], n, 1, (u, v) => {
-        const z = mix(-1.92, 1.31, u),
-          x = lanes[i - 1 + v]
-        return [side * x * width(z), deck(z) + (1 - x * x) * 0.055, z]
-      })
-    }
-    m.surface(stripe, 16, 1, (u, v) => {
-      const z = mix(-1.88, -0.56, u),
-        x = 0.23 + 0.38 * u - 0.21 * u * v
-      return [side * x * width(z), deck(z) + (1 - x * x) * 0.055 + 0.003, z]
-    })
-  }
-  m.round(black, [0, 0.35, 0.31], [1.02, 0.105, 1.79], 0.045)
-  m.round(0x35435a, [0, 0.395, 0.5], [0.85, 0.036, 1.19])
-  m.round(0x18202f, [0, 0.43, 1.08], [0.97, 0.16, 0.19], 0.055)
-  for (const s of sides) {
-    const sidewall = (u: number, v: number): Vec => {
-      const z = mix(-0.86, 1.2, u)
-      return [
-        s * (0.544 - 0.077 * v - 0.045 * u),
-        deck(z) + 0.02 + (0.207 + 0.06 * Math.sin(PI * u)) * v * Math.min(1, u * 5.7, (1 - u) * 4.3 + 0.23),
-        z,
-      ]
-    }
-    m.surface(color, 20, 1, sidewall)
-    m.surface(navy, 20, 1, (u, v) => {
-      const p = sidewall(u, 0.62 + v * 0.09)
-      p[0] += s * 0.003
-      return p
-    })
-    m.surface(gold, 20, 1, (u, v) => {
-      const [x, y, z] = sidewall(u, 1)
-      return [x - s * 0.064 * v, y + 0.005, z]
-    })
-    m.surface(0x182f47, 20, 1, (u, v) => {
-      const [x, y, z] = sidewall(u, v)
-      return [x - s * 0.064, y, z]
-    })
-    // A solid seam and the swept number board sit above the gunwale.
-    m.round(navy, [s * 0.55, 0.518, 0.175], [0.055, 0.338, 0.569], 0.026, [0, 0, s * 0.08])
-    m.round(white, [s * 0.584, 0.518, 0.175], [0.025, 0.31, 0.539], 0.012, [0, 0, s * 0.08])
-  }
-  // Curved aerodynamic coaming, black instrument cowl and a low smoked screen.
-  m.surface(color, 18, 8, (u, v) => {
-    const z = -1.25 + u * 0.84,
-      x = v * 2 - 1
-    return [x * (0.244 + u * 0.233), deck(z) + 0.043 + (1 - x * x) * 0.263 * u ** 0.85, z]
-  })
-  m.surface(navy, 18, 6, (u, v) => {
-    const z = -0.82 + u * 0.47,
-      x = v * 2 - 1
-    return [x * 0.37, deck(z) + 0.085 + (1 - x * x) * (0.125 + 0.151 * u), z]
-  })
-  m.orb(black, [0, 0.511, -0.403], [0.437, 0.174, 0.102], undefined, 16)
-  if (detail) {
-    m.rod(metal, [0, 0.49, -0.53], [0, 0.675, -0.185], 0.029)
-    m.torus(rubber, [0, 0.673, -0.185], 0.183, 0.022, [-0.73, 0, 0])
-    m.rod(edge, [-0.17, 0.665, -0.185], [0.17, 0.665, -0.185], 0.017)
-    m.rod(edge, [0, 0.64, -1.635], [0, 0.4, -1.635], 0.011)
-    m.orb(gold, [0, 0.667, -1.635], [0.02, 0.02, 0.02])
-    m.surface(color, 10, 2, (u, v) => [
-      0.052 * u * Math.sin(u * 5),
-      0.66 - 0.152 * (1 - u) * v - 0.057 * u,
-      -1.625 + u * 0.332,
-    ])
-  }
-}
-
-function outboard(m: Model, motor: number, rudder: number, glow: Model, detail: boolean) {
-  const accent = motor ? liveries[motor % liveries.length] : red
-  m.round(black, [0, 0.25, 1.385], [0.389, 0.36, 0.167], 0.052)
-  m.round(metal, [0, 0.12, 1.56], [0.17, 0.65, 0.21], 0.062, [-0.095, 0, 0])
-  m.round(rubber, [0, 0.562, 1.5], [0.531, 0.519, 0.541], 0.091)
-  m.round(0x46586b, [0, 0.783, 1.504], [0.535, 0.144, 0.547], 0.058)
-  m.round(0x111e30, [0, 0.845, 1.518], [0.443, 0.095, 0.439], 0.044)
-  m.round(accent, [0, 0.684, 1.501], [0.541, 0.067, 0.551], 0.032)
-  if (detail) {
-    for (let i = 0; i < 5; i++) {
-      m.round(i === 0 ? metal : 0x52657b, [0, 0.384 + i * 0.05, 1.515], [0.559, 0.016, 0.543], 0.006)
-    }
-    for (const s of sides) {
-      m.rod(metal, [s * 0.251, 0.323, 1.24], [s * 0.201, 0.413, 1.6], 0.031)
-      m.hose(
-        black,
-        [
-          [s * 0.19, 0.585, 1.24],
-          [s * 0.33, 0.614, 1.106],
-          [s * 0.389, 0.463, 1.38],
-          [s * 0.208, 0.346, 1.58],
-        ],
-        0.021,
-      )
-      m.rod(edge, [s * 0.19, 0.515, 1.81], [s * 0.19, 0.515, 1.773], 0.018)
-      m.rod(black, [s * 0.21, 0.275, 1.29], [s * 0.352, 0.119, 1.583], 0.033)
-      m.round(
-        rudder ? liveries[rudder % 8] : metal,
-        [s * 0.36, 0.097, 1.486],
-        [0.033, 0.357 + Math.min(0.25, rudder * 0.06), 0.358],
-        0.014,
-        [0.27, 0, -s * 0.15],
-      )
-      if (rudder) glow.box(0x37efff, [s * 0.37, 0.159, 1.676], [0.035, 0.19, 0.018], [0.27, 0, -s * 0.15])
-    }
-    m.round(black, [0, 0.77, 1.784], [0.288, 0.063, 0.025], 0.01)
-    m.round(white, [0, 0.733, 1.781], [0.192, 0.012, 0.019], 0.005)
-  }
-  for (let i = 0; i < (motor ? 2 : 1); i++) {
-    const x = motor ? (i ? 0.325 : -0.325) : 0,
-      y = motor ? 0.51 : 0.278
-    const size = motor ? 0.112 + Math.min(0.084, motor * 0.018) : 0.083
-    m.rod(metal, [x, y, 1.45], [x, y, 1.854], size * 0.82, size, 16)
-    m.rod(black, [x, y, 1.842], [x, y, 1.864], size * 0.875, size * 0.875, 16)
-    m.torus(edge, [x, y, 1.87], size * 0.91, 0.013)
-    if (motor) {
-      glow.torus(motor > 2 ? 0xff6c21 : 0x02e9ff, [x, y, 1.877], size * 0.7, 0.022)
-      glow.orb(0xffffad, [x, y, 1.865], [size * 0.46, size * 0.46, 0.03])
-    }
-  }
-  for (const s of sides) {
-    if (rudder >= 2) {
-      const w = rudder >= 4 ? 0.742 : 0.613
-      m.rod(metal, [s * 0.22, 0.182, 1.32], [s * w, 0.196, 1.54], 0.024)
-      m.round(navy, [s * w, 0.218, 1.53], [0.054, 0.412, 0.352], 0.018, [-0.348, 0, s * 0.197])
-      glow.rod(liveries[rudder % 8], [s * (w - 0.041), 0.41, 1.37], [s * w, 0.247, 1.764], 0.019)
-      if (rudder >= 4) {
-        m.rod(gold, [s * w, 0.202, 1.56], [s * (w + 0.068), 0.55, 1.304], 0.028)
-        glow.rod(0x27eafe, [s * w, 0.165, 1.714], [s * (w + 0.068), 0.53, 1.395], 0.013)
+      rail.round(0x686d6b, [side * 0.25, 0.117, 1.154], [0.137, 0.135, 0.017], 0.008)
+      rail.round(0x2d3335, [side * 0.25, 0.117, 1.164], [0.107, 0.088, 0.013], 0.006)
+      rail.rod(black, [side * 0.25, 0.117, 1.164], [side * 0.25, 0.117, 1.183], 0.034, 0.032, 16)
+      rail.torus(silver, [side * 0.25, 0.117, 1.185], 0.029, 0.0045, undefined, TAU, 20)
+      for (let j = 0; j < 6; j++) {
+        const x = side * (0.298 + j * 0.048)
+        rail.rod(silver, [x, 0.19, 1.146], [x, 0.19, 1.156], 0.005, 0.005, 6)
       }
-    }
-    if (motor >= 3) {
-      m.rod(metal, [s * 0.389, 0.545, 1.267], [s * 0.334, 0.536, 1.63], 0.224, 0.205, 12)
-      m.torus(navy, [s * 0.334, 0.548, 1.628], 0.214, 0.026)
-      if (motor >= 4)
-        for (let k = 0; k < 3; k++) {
-          glow.torus(motor >= 6 ? 0x70fff7 : accent, [s * 0.338, 0.53, 1.496 + k * 0.086], 0.195, 0.014)
-        }
+      body.round(graphite, [side * 0.505, 0.45, 0.144], [0.046, 0.289, 0.446], 0.011, [0, 0, side * 0.088])
+      body.round(paint, [side * 0.528, 0.45, 0.144], [0.016, 0.272, 0.422], 0.008, [0, 0, side * 0.088])
     }
   }
-  if (motor >= 5) {
-    m.round(navy, [0, 0.886, 1.476], [0.439, 0.118, 0.443], 0.05)
-    glow.torus(motor >= 7 ? gold : 0xbfffef, [0, 0.942, 1.476], 0.159, 0.017, [PI / 2, 0, 0])
-    glow.orb(accent, [0, 0.95, 1.476], [0.106, 0.043, 0.106])
-  }
-  if (motor >= 2)
-    for (const s of sides) {
-      m.rod(navy, [s * 0.335, 0.72, 1.19], [s * 0.389, 0.74, 1.69], 0.105)
-      for (let j = 0; j < 4; j++)
-        m.rod(edge, [s * 0.344, 0.788, 1.21 + j * 0.104], [s * 0.39, 0.887, 1.275 + j * 0.104], 0.038)
-    }
-}
-
-function racingSuit(m: Model, color: number, stripe: number, hero: boolean) {
-  // The local origin is the rider's hip. Fitted vest follows the forward lean.
-  m.orb(navy, [0, 0.015, 0.042], [0.28, 0.175, 0.282])
-  const rings = [
-    [0, 0.217, 0.155, 0.02],
-    [0.12, 0.252, 0.183, -0.034],
-    [0.28, 0.291, 0.217, -0.163],
-    [0.44, 0.315, 0.203, -0.299],
-    [0.513, 0.269, 0.18, -0.352],
-    [0.55, 0.158, 0.153, -0.38],
-  ]
-  for (let i = 1; i < rings.length; i++) {
-    m.surface([navy, color, color, stripe, color][i - 1], hero ? 24 : 10, 1, (u, v) => {
-      const [y, w, d, z] = rings[i - 1 + v]
-      return [w * Math.sin(u * TAU), y, z + d * Math.cos(u * TAU)]
+  for (const z of [bow, stern])
+    body.surface(paint, 1, 7, (u, v) => {
+      const [f, w] = cuts[Math.round(v * 7)]
+      return [(u * 2 - 1) * beam(z) * w, mix(keel(z), deck(z), f), z]
     })
+  body.round(black, [0, 0.309, 0.289], [0.854, 0.044, 1.573], 0.02)
+  body.round(0x31383b, [0, 0.327, 0.465], [0.728, 0.029, 1.1], 0.01)
+  body.round(graphite, [0, 0.373, 0.993], [0.781, 0.09, 0.119], 0.018)
+  body.surface(paint, 24, 12, (u, v) => {
+    const z = -1.17 + 0.74 * u,
+      x = v * 2 - 1
+    return [x * (0.215 + u * 0.223), deck(z) + 0.04 + (1 - x * x) * 0.205 * u, z]
+  })
+  body.surface(0x22323a, 16, 12, (u, v) => {
+    const z = -0.787 + u * 0.38,
+      x = v * 2 - 1
+    return [x * 0.33, deck(z) + 0.088 + (1 - x * x) * (0.077 + 0.137 * u), z]
+  })
+  body.orb(black, [0, 0.434, -0.394], [0.362, 0.119, 0.089], undefined, detail ? 20 : 9)
+  if (!detail) {
+    rail.rod(silver, [0, 0.48, -0.475], [0, 0.587, -0.189], 0.024)
+    rail.torus(black, [0, 0.587, -0.189], 0.152, 0.017, [-0.72, 0, 0], TAU, 12)
+    rail.rod(silver, [-0.137, 0.58, -0.189], [0.137, 0.58, -0.189], 0.009)
   }
-  m.orb(black, [0, 0.541, -0.381], [0.182, 0.108, 0.161])
-  for (const s of sides) {
-    m.orb(color, [s * 0.259, 0.392, -0.291], [0.127, 0.142, 0.14], undefined, hero ? 16 : 8)
-    const elbow: Vec = [s * 0.363, 0.194, -0.368],
-      hand: Vec = [s * 0.183, 0.075, -0.76]
-    m.rod(color, [s * 0.265, 0.394, -0.285], elbow, 0.129, 0.092, 12)
-    m.orb(navy, elbow, [0.109, 0.109, 0.114])
-    m.rod(color, elbow, hand, 0.095, 0.06, 12)
-    m.orb(navy, hand, [0.084, 0.084, 0.092])
-    if (hero) {
-      m.rod(stripe, [s * 0.301, 0.34, -0.307], [s * 0.32, 0.293, -0.327], 0.125, 0.12, 16)
-      m.rod(navy, [s * 0.325, 0.284, -0.33], [s * 0.337, 0.265, -0.339], 0.115, 0.115, 16)
-      m.rod(stripe, [s * 0.228, 0.107, -0.649], [s * 0.208, 0.089, -0.704], 0.079, 0.069)
-      m.orb(rubber, [s * 0.188, 0.069, -0.792], [0.08, 0.063, 0.067])
-      m.rod(navy, [s * 0.335, 0.26, -0.34], [s * 0.352, 0.208, -0.368], 0.112, 0.105, 16)
-      m.orb(stripe, [s * 0.375, 0.42, -0.307], [0.012, 0.051, 0.065], undefined, 14)
-      m.hose(
-        navy,
-        [
-          [s * 0.175, 0.487, -0.436],
-          [s * 0.196, 0.524, -0.254],
-          [s * 0.184, 0.449, -0.115],
-          [s * 0.163, 0.297, 0.017],
-          [s * 0.143, 0.12, 0.12],
-        ],
-        0.024,
-      )
-    }
-  }
+  rail.rod(silver, [0, 0.366, -1.477], [0, 0.612, -1.477], 0.005)
+  body.surface(whiteFlag(paint), 10, 3, (u, v) => [
+    0.025 * u * Math.sin(7 * u),
+    0.604 - 0.117 * v - 0.035 * u,
+    -1.477 + 0.244 * u,
+  ])
 }
+const whiteFlag = (color: number) => (color === ivory ? 0xf2f2ef : color)
 
-let visorMat: T.MeshBasicMaterial | undefined
-function helmet(parent: T.Group, color: number, stripe: number) {
-  const m = new Model()
-  m.orb(color, [0, 0, 0], [0.268, 0.279, 0.288], undefined, 40)
-  m.orb(navy, [0, -0.157, -0.022], [0.243, 0.115, 0.256], undefined, 28)
-  m.orb(color, [0, -0.131, -0.057], [0.249, 0.107, 0.275], undefined, 32)
-  function latitude(u: number, v: number, w: number, y: number, offset: number): Vec {
-    const a = (u - 0.5) * w,
-      b = v * y
-    return [
-      0.269 * offset * Math.sin(a) * Math.cos(b),
-      0.279 * offset * Math.sin(b),
-      -0.29 * offset * Math.cos(a) * Math.cos(b),
-    ]
+// Keep the functional chine inside the 1.336 m beam. Upper packages
+// replace the service panels and reinforce the rails, not the hull scale.
+export const SPEC = { length: stern - bow, beam: 2 * beam(0) }
+
+function sternFittings(body: Model, rail: Model, side: number) {
+  // Backing plate, lifting eye, countersunk screws and a rubber edge seal.
+  const x = side * 0.548
+  body.round(graphite, [x, 0.157, 1.151], [0.049, 0.162, 0.011], 0.005)
+  rail.round(silver, [x, 0.162, 1.161], [0.035, 0.138, 0.013], 0.006)
+  rail.torus(0x9f9f96, [x, 0.131, 1.182], 0.021, 0.005, [0, PI / 2, 0], TAU, 14)
+  for (const y of [0.11, 0.201]) rail.rod(0x55595a, [x, y, 1.164], [x, y, 1.173], 0.006, 0.006, 6)
+  for (const y of [0.052, 0.237])
+    rail.rod(0x919799, [side * 0.327, y, 1.144], [side * 0.327, y, 1.156], 0.006, 0.006, 8)
+  const pad = side * 0.437
+  body.round(0x333638, [pad, 0.275, 1.028], [0.099, 0.014, 0.178], 0.006, [0.128, 0, 0])
+  for (let j = 0; j < 7; j++)
+    rail.box(0x747974, [pad, 0.29 - j * 0.0027, 0.966 + 0.021 * j], [0.077, 0.006, 0.007], [0.126, 0, 0])
+  // Small fastenings and a handhold across the rear of the kneeling pad.
+  for (const pz of [0.494, 0.973]) {
+    rail.cylinder(0x9d9e97, [side * 0.335, 0.345, pz], 0.009, 0.009, 0.008, undefined, 6)
+    rail.cylinder(0x3d4044, [side * 0.335, 0.35, pz], 0.003, 0.003, 0.002, undefined, 6)
   }
-  for (const side of sides) {
-    for (let i = 0; i < 3; i++) {
-      m.surface([navy, stripe, navy][i], 34, 1, (u, v) => {
-        const ang = -1.21 + u * 3.93,
-          x = side * ([0.12, 0.17, 0.42][i] + v * [0.04, 0.24, 0.044][i]) * (0.8 + 0.33 * u)
-        return [
-          0.272 * x,
-          0.281 * Math.cos(ang) * Math.sqrt(1 - x * x),
-          0.291 * Math.sin(ang) * Math.sqrt(1 - x * x),
-        ]
-      })
-    }
-    m.surface(stripe, 20, 1, (u, v) =>
-      latitude(0.5 + side * (0.23 + 0.27 * u), -0.282 + 0.265 * u + 0.125 * v, TAU, 1, 1.008),
-    )
-    m.surface(navy, 20, 1, (u, v) =>
-      latitude(0.5 + side * (0.23 + 0.27 * u), -0.348 + 0.225 * u + 0.055 * v, TAU, 1, 1.009),
-    )
-    m.rod(navy, [side * 0.244, 0, -0.068], [side * 0.269, 0, -0.068], 0.055, 0.056, 20)
-    m.rod(metal, [side * 0.269, 0, -0.068], [side * 0.275, 0, -0.068], 0.034, 0.034, 18)
-    m.rod(black, [side * 0.275, 0, -0.068], [side * 0.279, 0, -0.068], 0.015)
-    m.round(navy, [side * 0.061, -0.142, -0.313], [0.075, 0.028, 0.024], 0.01, [0, -side * 0.26, side * 0.08])
-  }
-  m.surface(0x061124, 36, 10, (u, v) => latitude(u, v - 0.57, 2.98, 0.825, 1.049))
-  m.surface(navy, 26, 1, (u, v) => latitude(u, v - 0.68, 2.34, 0.15, 1.09))
-  m.mesh(parent, 'paint')
-  if (!visorMat) {
-    const map = texture(512, 192, (ctx, w, h) => {
-      const grad = ctx.createLinearGradient(0, 0, 0, h)
-      for (const [t, c] of [
-        [0, '#101932'],
-        [0.25, '#084f86'],
-        [0.48, '#31cbf1'],
-        [0.52, '#1a7db5'],
-        [0.57, '#073156'],
-        [0.78, '#121831'],
-        [1, '#030b1a'],
-      ] as const)
-        grad.addColorStop(t, c)
-      ctx.fillStyle = grad
-      ctx.fillRect(0, 0, w, h)
-      ctx.fillStyle = '#a0eeff70'
-      ctx.beginPath()
-      ctx.moveTo(42, 0)
-      ctx.lineTo(142, 0)
-      ctx.lineTo(91, 118)
-      ctx.lineTo(12, 117)
-      ctx.fill()
-      ctx.fillStyle = '#ffffffb0'
-      ctx.fillRect(80, 16, 69, 5)
-      ctx.fillRect(156, 16, 16, 5)
-      ctx.fillStyle = '#a9eeff77'
-      ctx.beginPath()
-      ctx.moveTo(365, 7)
-      ctx.lineTo(431, 7)
-      ctx.lineTo(402, 109)
-      ctx.lineTo(346, 108)
-      ctx.fill()
-      ctx.fillStyle = '#fff'
-      ctx.fillRect(358, 28, 55, 4)
-    })
-    visorMat = new T.MeshBasicMaterial({ map, side: T.DoubleSide })
-  }
-  const visor = new T.Mesh(
-    surface(38, 12, (u, v) => latitude(u, v - 0.56, 2.693, 0.663, 1.065)),
-    visorMat,
+  rail.hose(
+    0x767b79,
+    [
+      [side * 0.344, 0.35, 0.993],
+      [side * 0.357, 0.418, 0.973],
+      [side * 0.36, 0.423, 0.884],
+      [side * 0.36, 0.364, 0.858],
+    ],
+    0.009,
+    10,
   )
-  parent.add(visor)
-  sign(parent, 'TBR', [0, 0.143, -0.264], [0.116, 0.049], [0.44, PI, 0], '#102543', '#fff', true)
-  sign(parent, '1', [0, 0.018, 0.296], [0.098, 0.15], [0, 0, 0], '#101d35', '#fff', true)
 }
 
-function charmModel(parent: T.Object3D, t: number) {
-  const m = new Model(),
-    aura = new Model(),
-    c = t >= 2 ? gold : white
-  m.rod(black, [0, -0.174, 0], [0, -0.055, 0], 0.041)
-  m.cylinder(navy, [0, -0.106, 0], 0.13, 0.12, 0.054)
-  if (t === 0) {
-    // A tiny omamori hangs beside the rider's knee.
-    m.round(red, [0, 0.025, 0], [0.118, 0.192, 0.046], 0.017)
-    m.torus(gold, [0, 0.127, 0], 0.035, 0.009)
-    m.box(gold, [0, 0.029, 0.024], [0.071, 0.098, 0.011])
-    m.mesh(parent, 'paint')
-    return
+function cassette(body: Model, metal: Model, skin: Model, side: number, hull: number, paint: number) {
+  // Six ruled panels wrap around the rail and narrow aft. Rear face is
+  // recessed to receive the cooling duct, with a small return on each vane.
+  const shield = hull >= 5
+  const h = shield ? 0.222 : 0.172
+  const at = (x: number, y: number, t: number): Vec => {
+    const z = 0.367 + t * 0.682
+    const taper = 1 - 0.09 * t
+    return [side * (0.494 + 0.107 * x) * taper, deck(z) + h * y, z]
   }
-  if (t === 3) {
-    m.torus(red, [0, 0.09, 0], 0.13, 0.049, [0, 0, -PI * 0.25], PI * 1.5)
-    for (const s of sides) {
-      m.box(edge, [s * 0.091, 0.196, 0], [0.082, 0.075, 0.082], [0, 0, -s * 0.57])
-      m.box(navy, [s * 0.103, 0.226, 0], [0.079, 0.038, 0.082], [0, 0, -s * 0.57])
+  const cross = [
+    [-0.78, 0],
+    [-0.75, 0.891],
+    [-0.504, 1.045],
+    [0.529, 1.045],
+    [0.834, 0.81],
+    [0.87, 0.086],
+    [-0.78, 0],
+  ]
+  const colors = [
+    graphite,
+    0x484e53,
+    shield ? paint : graphite,
+    0x9da3a2,
+    shield ? paint : 0x464b50,
+    graphite,
+  ]
+  for (let j = 0; j < 6; j++) {
+    const [x, y] = cross[j],
+      [a, b] = cross[j + 1]
+    const mesh = shield && (j === 2 || j === 4) ? body : skin
+    mesh.surface(colors[j], 16, 1, (u, v) =>
+      at(mix(x, a, v), mix(y, b, v) * (0.817 + 0.19 * Math.sin(PI * u)), u),
+    )
+  }
+  for (const end of [0, 1]) {
+    skin.quad(black, at(-0.74, 0, end), at(-0.74, 0.749, end), at(0.821, 0.749, end), at(0.821, 0, end))
+    skin.quad(
+      0x474f53,
+      at(-0.74, 0.745, end),
+      at(-0.51, 0.853, end),
+      at(0.534, 0.853, end),
+      at(0.821, 0.745, end),
+    )
+    for (let i = 0; i < 5; i++) {
+      const z = 0.367 + 0.682 * end + (end ? 0.003 : -0.003)
+      metal.box(
+        i % 2 ? 0x6f7477 : 0x777e84,
+        [side * 0.499 * (1 - 0.09 * end), deck(z) + h * (0.148 + i * 0.13), z],
+        [0.131 * (1 - 0.09 * end), 0.006, 0.019],
+        [-0.28, 0, 0],
+      )
     }
-    m.orb(gold, [0, 0.134, 0], [0.041, 0.041, 0.041])
-    m.mesh(parent, 'paint')
-    return
   }
-  if (t === 4 || t === 5) {
-    m.orb(t === 5 ? 0x030316 : 0x1986c4, [0, 0.078, 0], [0.131, 0.131, 0.131])
-    aura.torus(t === 5 ? 0xff9614 : 0x2feeff, [0, 0.078, 0], 0.137, 0.013)
-    for (const s of sides)
-      aura.torus(t === 5 ? 0xffcf63 : 0xa6feff, [0, 0.078, 0], 0.205, 0.011, [1.35, s * 0.32, s * 0.19])
-    aura.mesh(parent, 'lit')
-    m.mesh(parent, 'paint')
-    return
+  for (let j = 0; j < 5; j++) {
+    const t = 0.24 + j * 0.099
+    const p = at(0.848, 0.478, t)
+    skin.round(black, p, [0.015, h * 0.493, 0.038], 0.006, [0.354, 0, 0])
+    metal.rod(silver, at(0.928, 0.239, t - 0.022), at(0.928, 0.716, t + 0.026), 0.003, 0.003, 6)
   }
-  m.orb(c, [0, 0, 0], [0.101, 0.115, 0.097])
-  m.orb(c, [0, 0.124, 0], [0.112, 0.09, 0.097])
-  for (const s of sides) {
-    m.cylinder(c, [s * 0.071, 0.204, 0], 0.002, 0.041, 0.079, [0, 0, -s * 0.26])
-    m.orb(black, [s * 0.041, 0.128, 0.093], [0.009, 0.012, 0.008])
+  for (const t of [0.156, 0.82]) {
+    const p = at(-0.04, 1.048 * (0.817 + 0.19 * Math.sin(PI * t)), t)
+    metal.round(0x898b89, p, [0.141, 0.017, 0.031], 0.005)
+    for (const delta of [-0.047, 0.047])
+      metal.cylinder(silver, [p[0] + delta, p[1] + 0.012, p[2]], 0.007, 0.007, 0.011, undefined, 6)
   }
-  m.orb(red, [0, 0.105, 0.096], [0.015, 0.008, 0.01])
-  m.torus(red, [0, 0.058, 0], 0.083, 0.016, [PI / 2, 0, 0])
-  m.orb(c, [-0.095, 0.09, 0.054], [0.039, 0.082, 0.039])
-  m.orb(gold, [0.043, 0.005, 0.083], [0.061, 0.075, 0.018])
-  if (t >= 6) {
-    aura.torus(t === 6 ? 0x68e5ff : gold, [0, 0.126, -0.094], 0.204, 0.015)
-    if (t >= 7) {
-      for (const s of sides) m.cylinder(red, [s * 0.151, 0.085, -0.062], 0.018, 0.022, 0.38)
-      m.box(red, [0, 0.241, -0.062], [0.435, 0.036, 0.044])
-      m.box(black, [0, 0.297, -0.062], [0.478, 0.044, 0.065])
-      m.box(gold, [0, 0.265, -0.029], [0.038, 0.065, 0.016])
-    } else {
-      aura.torus(0xb261ff, [0, 0.065, 0], 0.215, 0.012, [1.34, 0.45, 0])
-      for (const s of sides) aura.rock(white, [s * 0.212, 0.143, -0.025], [0.023, 0.055, 0.023])
+  if (shield) {
+    const base = at(0, 1, 0.35)
+    skin.round(0x242b30, [base[0], base[1] + 0.006, base[2] + 0.073], [0.098, 0.018, 0.239], 0.007)
+    for (let j = 0; j < (hull >= 7 ? 7 : 4); j++) {
+      const z = base[2] - 0.017 + j * 0.03
+      metal.box(
+        hull >= 6 ? 0xae905f : silver,
+        [base[0], base[1] + 0.017, z],
+        [0.081, 0.008, 0.013],
+        [0.31, 0, 0],
+      )
     }
-    aura.mesh(parent, 'lit')
+    metal.hose(
+      0x777e81,
+      [
+        at(-0.6, 0.75, 0.953),
+        at(-0.93, 0.68, 1.021),
+        [side * 0.309, 0.377, 1.138],
+        [side * 0.144, 0.316, 1.151],
+      ],
+      0.013,
+      11,
+    )
   }
-  m.mesh(parent, 'paint')
 }
 
-export function buildPlayer(levels: Levels) {
+function reinforcement(parent: T.Group, body: Model, rail: Model, hull: number, paint: number) {
+  const m = new Model()
+  for (const side of sides) {
+    sternFittings(body, rail, side)
+    for (let j = 0; j < Math.min(3, hull); j++) {
+      m.surface(j === 2 ? 0x484d50 : 0x1f262b, 32, 2, (u, v) => {
+        const z = mix(-1.47, 1.024, u),
+          w = beam(z) * (0.8 + j * 0.034 + v * 0.019)
+        return [side * w, deck(z) + 0.02 + 0.012 * Math.sin(v * PI), z]
+      })
+    }
+    if (hull >= 3) cassette(body, rail, m, side, hull, paint)
+    if (hull >= 4) {
+      // Replaceable bow shoes end before the race number and builder's mark.
+      const p = (u: number, v: number, offset = 0): Vec => {
+        const z = mix(-1.739, -0.876, u)
+        const x = beam(z) * (0.967 + 0.039 * Math.sin(v * PI)) + 0.005 + offset
+        return [side * x, mix(keel(z), deck(z), 0.27 + 0.72 * v), z]
+      }
+      for (let i = 0; i < 4; i++) {
+        rail.surface(i % 2 ? 0x838887 : 0x939795, 10, 6, (u, v) => p(0.25 * (i + 0.99 * u), v))
+        for (const v of [0.25, 0.81])
+          rail.rod(silver, p(i / 4 + 0.2, v), p(i / 4 + 0.2, v, 0.009), 0.007, 0.007, 6)
+      }
+      rail.hose(
+        0x616b70,
+        Array.from({ length: 21 }, (_, i) => {
+          const z = mix(-1.741, 1.146, i / 20)
+          return [side * 0.984 * beam(z), mix(keel(z), deck(z), 0.51), z]
+        }),
+        0.011,
+        36,
+      )
+    }
+    if (hull >= 6) {
+      for (let i = 0; i < 4; i++) {
+        const start = 0.134 + i * 0.246
+        const accent = i === 2 && hull >= 7 ? 0xb39257 : 0x8d969a
+        m.surface(0x293237, 12, 3, (u, v) => {
+          const z = start + u * 0.239
+          return [
+            side * (beam(z) * 0.969 + 0.009 + 0.004 * Math.sin(PI * v)),
+            mix(keel(z), deck(z), 0.568 + 0.397 * v),
+            z,
+          ]
+        })
+        for (const dz of [0.041, 0.219]) {
+          const z = start + dz
+          rail.rod(
+            accent,
+            [side * 0.962 * beam(z), 0.177, z],
+            [side * (0.97 * beam(z) + 0.02), 0.177, z],
+            0.008,
+            0.008,
+            6,
+          )
+        }
+      }
+    }
+  }
+  if (hull) finishModel(m, parent, 'carbon')
+}
+
+function badge(parent: T.Group, kit: number) {
+  const m = new Model()
+  // Compact lanyard and engraved brass recovery tag, secured to the coaming.
+  m.hose(
+    0x413030,
+    [
+      [0, 0.055, 0],
+      [0.018, 0.031, 0.011],
+      [0.001, 0.008, 0.031],
+      [-0.024, 0.034, 0.017],
+      [0, 0.055, 0],
+    ],
+    0.0035,
+  )
+  m.round(kit ? 0xbc9958 : 0x7b3729, [0, -0.028, 0.027], [0.062, 0.092, 0.013], 0.005)
+  for (let i = 0; i < Math.min(kit + 1, 7); i++)
+    m.box(silver, [0, 0.001 - i * 0.01, 0.035], [0.035, 0.003, 0.002])
+  finishModel(m, parent, 'alloy')
+}
+export function buildPlayer(levels: Levels, lane = 0) {
   const root = new T.Group(),
     body = new Model(),
-    glow = new Model()
+    rail = new Model(),
+    fabric = new Model()
   const hull = tier(levels.hull),
     motor = tier(levels.motor),
     rudder = tier(levels.rudder)
-  const stripe = liveries[hull % liveries.length]
-  shell(body, white, stripe, true)
-  outboard(body, motor, rudder, glow, true)
-  const rider = group(root, [0, 0.633, 0.555]),
-    head = group(rider, [0, 0.744, -0.483])
+  const paint = [ivory, 0xe1e5e0, 0xd9dedf, 0xc9d2d3, 0xd9d7cf, 0xd7d7d2, 0xc8d2d4, 0xe6e5de][hull % 8]
+  shell(body, rail, hull, paint, true)
+  const numeral = String(lane + 1)
   for (const s of sides) {
-    body.orb(navy, [s * 0.19, 0.498, 0.55], [0.148, 0.126, 0.428], [0.05, 0, s * 0.1])
-    body.rod(white, [s * 0.188, 0.568, 0.601], [s * 0.217, 0.536, 0.116], 0.157, 0.112, 14)
-    body.orb(black, [s * 0.193, 0.528, 0.911], [0.13, 0.12, 0.19])
+    fabric.orb(graphite, [s * 0.137, 0.379, 0.547], [0.114, 0.105, 0.337], undefined, 24)
+    const trouser = (u: number, v: number, extra = 0): [number, number, number] => {
+      const a = u * TAU
+      const fold = 0.004 * Math.sin(42 * v + 2 * Math.sin(3 * a)) + 0.003 * Math.cos(a * 4 - 52 * v)
+      const r = 0.11 - 0.022 * v + fold + extra
+      const knee = v > 0.77 ? Math.cos((((v - 0.77) / 0.23) * PI) / 2) : 1
+      return [
+        s * (0.137 + 0.054 * v) + r * knee * Math.cos(a),
+        0.448 - 0.039 * v + r * knee * Math.sin(a),
+        0.486 - 0.412 * v,
+      ]
+    }
+    fabric.surface(SUITS[lane], 22, 30, trouser)
+    fabric.surface(0x3e4347, 24, 1, (u, v) => trouser(u, 0.7 + 0.037 * v, 0.002))
+    fabric.surface(0x747878, 24, 1, (u, v) => trouser(u, 0.675 + 0.014 * v, 0.002))
+    fabric.orb(black, [s * 0.14, 0.402, 0.82], [0.103, 0.079, 0.16], [0.14, 0, 0])
+    for (let j = 0; j < 4; j++)
+      fabric.rod(0x363735, [s * 0.095, 0.472, 0.778 + j * 0.023], [s * 0.18, 0.47, 0.778 + j * 0.023], 0.006)
     sign(
       root,
-      '1',
-      [s * 0.604, 0.516, 0.175],
-      [0.392, 0.328],
-      [0, (s * PI) / 2, s * 0.06],
-      '#06132a',
-      '',
-      true,
-    )
-    const label = sign(root, 'TAMAGAWA', [0, 0, 0], [1.15, 0.151], [0, 0, 0], '#092042', '#fff', true)
+      numeral,
+      [s * 0.541, 0.45, 0.144],
+      [0.298, 0.24],
+      [0, (s * PI) / 2, s * 0.088],
+      '#121519',
+    ).name = 'lane-number'
+    const label = sign(root, 'TAMAGAWA', [0, 0, 0], [0.89, 0.096], [0, 0, 0], '#20262b')
+    label.name = 'brand'
     label.scale.setScalar(1)
-    label.geometry = surface(30, 1, (u, v) => {
-      const z = mix(-1.08, 0.18, s < 0 ? u : 1 - u)
-      return [s * width(z) * (0.955 + 0.067 * v), mix(keel(z), deck(z), 0.414 + 0.388 * v), z]
+    label.geometry = surface(26, 1, (u, v) => {
+      const z = mix(-0.85, 0.125, s < 0 ? u : 1 - u)
+      return [s * beam(z) * (0.976 - 0.007 * v), mix(keel(z), deck(z), 0.57 + 0.318 * v), z]
     })
-    if (hull >= 2) {
-      // Bolt-on strakes reinforce the original low bow line instead of replacing it.
-      body.rod(hull >= 4 ? edge : navy, [s * 0.239, 0.41, -1.572], [s * 0.661, 0.308, -0.662], 0.023, 0.047)
-      body.rod(navy, [s * 0.655, 0.31, -0.68], [s * 0.716, 0.315, 0.036], 0.046)
-      if (hull >= 3) {
-        const lip = hull >= 5 ? 0.86 : 0.789
-        body.round(navy, [s * 0.715, 0.254, 0.795], [0.132, 0.185, 1.135], 0.042, [
-          0.018,
-          -s * 0.037,
-          -s * 0.19,
-        ])
-        body.quad(
-          stripe,
-          [s * 0.697, 0.324, 0.191],
-          [s * lip, 0.31, 0.618],
-          [s * lip, 0.326, 1.294],
-          [s * 0.674, 0.395, 1.057],
-        )
-        glow.rod(hull >= 5 ? 0x8af9ff : gold, [s * lip, 0.312, 0.598], [s * lip, 0.324, 1.26], 0.015)
-      }
-    }
-    if (hull) {
-      glow.hose(
-        liveries[hull % 8],
-        [
-          [s * 0.331, 0.414, -1.35],
-          [s * 0.67, 0.312, -0.64],
-          [s * 0.708, 0.287, 0.02],
-          [s * 0.66, 0.27, 1.14],
-        ],
-        0.016,
-      )
-      body.rod(navy, [s * 0.648, 0.358, 0.598], [s * 0.597, 0.424, 1.27], 0.07, 0.105)
-    }
   }
-  sign(root, '1', [0, 0.446, -1.391], [0.257, 0.324], [-PI / 2, 0, PI], '#061633', '#fff', true)
+  sign(root, numeral, [0, 0.393, -1.318], [0.166, 0.191], [-PI / 2 + 0.143, 0, PI], '#101315').name =
+    'lane-number'
   panel(
     root,
-    'number',
-    [0, 0.524, 1.793],
-    [0.258, 0.168],
+    'flag-jp',
+    [0.437, 0.166, 1.154],
+    [0.108, 0.072],
     [0, 0, 0],
     (ctx, w, h) => {
-      ctx.fillStyle = '#0c1321'
+      ctx.fillStyle = '#f6f6f2'
       ctx.fillRect(0, 0, w, h)
-      ctx.fillStyle = 'white'
-      ctx.textAlign = 'center'
-      ctx.font = 'italic 1000 ' + h * 0.97 + 'px sans-serif'
-      ctx.fillText('01', w / 2, h * 0.85)
+      ctx.fillStyle = '#a21422'
+      ctx.beginPath()
+      ctx.arc(w / 2, h / 2, 0.3 * h, 0, TAU)
+      ctx.fill()
     },
     128,
-  )
-  const charm = group(root, [-0.457, 0.662, 0.923])
-  charmModel(charm, tier(levels.charm))
-  const suit = new Model()
-  racingSuit(suit, white, stripe, true)
-  suit.mesh(rider, 'paint')
-  helmet(head, white, stripe)
-  sign(rider, '1', [0, 0.279, 0.057], [0.236, 0.256], [-0.672, 0, 0], '#041329', '#ffffff', true)
-  sign(rider, 'TAMAGAWA', [0, 0.122, 0.165], [0.254, 0.055], [-0.555, 0, 0], 'white', '#082143', true)
-  body.mesh(root, 'paint')
-  if (motor || rudder || hull) glow.mesh(root, 'lit')
-  return { root, rider, head, charm }
+  ).name = 'flag'
+  reinforcement(root, body, rail, hull, paint)
+  finishModel(body, root, 'enamel')?.layers.enable(4)
+  finishModel(rail, root, 'alloy')
+  finishModel(fabric, root, 'textile')
+  const { prop, leg } = engine(root, motor, rudder)
+  const { head, rider } = buildDriver(root, lane)
+  const pose = controls(root, rider, SUITS[lane])
+  pose(0, 0)
+  const charm = group(root, [-0.375, 0.43, 0.933])
+  badge(charm, tier(levels.charm))
+  applyDecals(root)
+  return { root, rider, head, charm, prop, leg, pose }
 }
 
-// Simplified matching silhouette for instanced rivals. Number patches are painted with geometry.
+// Same lofts and anatomical envelope as the player at a lower sampling density.
 export function rivalGeometry(lane: number) {
-  const c = SUITS[lane] ?? gold
   const m = new Model()
-  for (const s of sides) {
-    for (let j = 0; j < 3; j++) {
-      m.surface([navy, gold, c][j], 8, 1, (u, v) => {
-        const z = -1.92 + 3.23 * u
-        const f = [0, 0.32, 0.61, 1][j + v]
-        return [s * width(z) * (0.8 + f * 0.2), mix(keel(z), deck(z), f), z]
-      })
-    }
-    m.box(c, [s * 0.486, 0.394, 0.213], [0.139, 0.367, 2.11])
-    m.box(white, [s * 0.573, 0.474, 0.12], [0.073, 0.339, 0.488])
-    m.rod(c, [s * 0.267, 1.014, 0.233], [s * 0.339, 0.781, 0.17], 0.124, 0.1, 7)
-    m.rod(c, [s * 0.339, 0.781, 0.17], [s * 0.19, 0.659, -0.19], 0.102, 0.075, 7)
-  }
-  for (const top of [true, false]) {
-    m.surface(top ? c : navy, 8, 1, (u, v) => {
-      const z = -1.92 + 3.23 * u
-      return [width(z) * (2 * v - 1) * (top ? 1 : 0.8), top ? deck(z) : keel(z), z]
-    })
-  }
-  m.box(navy, [0, 0.072, 1.287], [1.188, 0.39, 0.076])
-  m.box(navy, [0, 0.373, 0.433], [0.935, 0.16, 1.536])
-  m.rock(navy, [0, 0.431, -0.5], [0.499, 0.288, 0.517], undefined, 1)
-  m.box(black, [0, 0.481, 1.505], [0.54, 0.567, 0.56])
-  m.box(0x788492, [0, 0.79, 1.506], [0.547, 0.103, 0.547])
-  m.box(red, [0, 0.597, 1.506], [0.56, 0.067, 0.57])
-  m.cylinder(black, [0, 0.178, 1.65], 0.113, 0.113, 0.45, undefined, 6)
-  m.orb(navy, [0, 0.617, 0.605], [0.326, 0.201, 0.352], undefined, 8)
-  m.rod(c, [0, 0.647, 0.57], [0, 1.106, 0.218], 0.235, 0.292, 9)
-  m.orb(c, [0, 1.34, 0.074], [0.271, 0.285, 0.289], undefined, 10)
-  m.orb(black, [0, 1.346, -0.046], [0.279, 0.129, 0.239], undefined, 9)
-  m.box(white, [0, 0.963, 0.637], [0.251, 0.259, 0.031], [-0.66, 0, 0])
-  const digits = ['', '', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abcfge']
-  const segments = [
-    ['a', 0, 0.083],
-    ['b', 0.051, 0.041],
-    ['c', 0.051, -0.041],
-    ['d', 0, -0.083],
-    ['e', -0.051, -0.041],
-    ['f', -0.051, 0.041],
-    ['g', 0, 0],
-  ] as const
-  for (const [seg, x, y] of segments) {
-    if (!digits[lane + 1].includes(seg)) continue
-    const vertical = x !== 0
-    m.box(
-      navy,
-      [x, 0.969 + y * 0.791, 0.666 - y * 0.61],
-      [vertical ? 0.029 : 0.126, vertical ? 0.095 : 0.03, 0.016],
-      [-0.66, 0, 0],
+  shell(m, m, 0, lane === 6 ? 0xb08b41 : ivory, false)
+  clampBracket(m, 0, false)
+  rivalDrive(m)
+  m.round(graphite, [0, 0.477, 1.36], [0.34, 0.294, 0.307], 0.037)
+  m.cylinder(black, [0, 0.644, 1.327], 0.163, 0.183, 0.103, undefined, 16)
+  m.cylinder(graphite, [0, 0.702, 1.327], 0.089, 0.164, 0.034, undefined, 16)
+  m.cylinder(silver, [0, 0.725, 1.327], 0.024, 0.038, 0.012, undefined, 8)
+  for (let i = 0; i < 4; i++) m.box(0x717578, [0, 0.386 + 0.043 * i, 1.506], [0.325, 0.012, 0.025])
+  for (const side of sides) {
+    m.rod(black, [side * 0.25, 0.117, 1.146], [side * 0.25, 0.117, 1.17], 0.041, 0.037, 10)
+    m.rod(silver, [side * 0.129, 0.596, 1.412], [side * 0.129, 0.584, 1.534], 0.013, 0.011, 7)
+    m.hose(
+      black,
+      [
+        [side * 0.305, 0.307, 0.955],
+        [side * 0.362, 0.382, 1.138],
+        [side * 0.205, 0.431, 1.41],
+        [side * 0.157, 0.485, 1.425],
+      ],
+      0.013,
+      7,
     )
+    m.box(graphite, [side * 0.516, 0.443, 0.137], [0.041, 0.287, 0.423], [0, 0, side * 0.088])
+    m.box(ivory, [side * 0.531, 0.443, 0.137], [0.023, 0.244, 0.392], [0, 0, side * 0.088])
   }
+  m.rod(silver, [0, 0.265, 1.461], [0, 0.261, 1.623], 0.066, 0.059, 12)
+  m.rod(black, [0, 0.261, 1.622], [0, 0.261, 1.629], 0.051, 0.051, 12)
+  m.box(silver, [0, 0.479, 1.529], [0.145, 0.111, 0.022])
+  m.box(black, [0, 0.479, 1.542], [0.131, 0.102, 0.01])
+  m.add(raceNumber(lane), ivory, [0, 0.438, 1.549], [0.0008, 0.00082, 1])
+  rivalDriver(m, lane)
+  return m.geometry()
+}
+
+// Distant craft keep the measured sheer, stem, transom, jacket and lane
+// colours. The remaining hardware projects to less than one pixel there.
+export function distantRacer(lane: number) {
+  const m = new Model(),
+    paint = lane === 6 ? 0xb08b41 : ivory
+  for (const side of sides) {
+    m.surface(paint, 8, 1, (t, h) => {
+      const z = mix(bow, stern, t)
+      return [beam(z) * side * (0.85 + 0.15 * h), mix(keel(z), deck(z), h), z]
+    })
+    m.surface(graphite, 7, 1, (t, h) => {
+      const z = mix(-0.711, 1.05, t)
+      return [beam(z) * side * (0.752 - 0.053 * h), deck(z) + 0.164 * h, z]
+    })
+    m.branch(SUITS[lane], [side * 0.223, 0.79, 0.169], [side * 0.298, 0.573, 0.114], 0.092, 0.081, 5)
+  }
+  m.surface(0xaaa998, 8, 1, (t, h) => {
+    const z = mix(bow, stern, t)
+    return [(h * 2 - 1) * beam(z) * 0.85, keel(z), z]
+  })
+  m.surface(paint, 8, 1, (t, h) => {
+    const z = mix(bow, stern, t)
+    return [(h * 2 - 1) * beam(z), deck(z), z]
+  })
+  m.box(paint, [0, 0.102, 1.119], [1.131, 0.286, 0.068])
+  m.box(black, [0, 0.437, 1.351], [0.341, 0.449, 0.34])
+  m.cylinder(graphite, [0, 0.676, 1.328], 0.128, 0.167, 0.079, undefined, 7)
+  m.rock(SUITS[lane], [0, 0.653, 0.312], [0.31, 0.377, 0.237], [-0.563, 0, 0])
+  m.orb(SUITS[lane], [0, 1.02, 0.079], [0.151, 0.167, 0.17], undefined, 8)
+  m.box(0xe6e6df, [0, 0.715, 0.496], [0.226, 0.222, 0.025], [-0.626, 0, 0])
+  m.box(0x282929, [0, 0.715, 0.524], [0.067, 0.139, 0.013], [-0.626, 0, 0])
   return m.geometry()
 }

@@ -2,16 +2,18 @@ import * as T from 'three'
 import type { Levels } from '../game/balance'
 import type { Settings } from '../game/save'
 import type { Race } from '../game/race'
-import { clamp, approach } from '../game/math'
+import { approach, clamp } from '../game/math'
 import { crestDistance, locate, swellHeight } from '../game/stages'
-import { buildPlayer } from './boat'
-import { ChaseCam } from './camera'
-import { Exhaust } from './exhaust'
+import { coarseView, PLAYER, PROXY } from './visibility'
+import { buildPlayer, rivalGeometry } from './boat'
+import { ChaseCam, type Detail, views } from './camera'
+import { Spindrift } from './spindrift'
 import { disposeModel } from './geometry'
 import { Traffic } from './objects'
 import { Spray } from './particles'
 import { Scenery } from './scenery'
-import { titleVenue } from './venue'
+
+import { FrameBudget, resolution } from './resolution'
 import { WaterWorld } from './water'
 
 export class GameRenderer {
@@ -21,24 +23,45 @@ export class GameRenderer {
   private view = new ChaseCam()
   private marker = new T.Vector3()
   project = (x: number, y: number, z: number) => {
-    const p = this.marker.set(x, y, z).project(this.view.camera)
-    return { x: 0.5 + 0.5 * p.x, y: 0.5 - 0.5 * p.y }
+    const camera = this.view.camera
+    const p = this.marker.setFromMatrixPosition(this.hero.head.matrixWorld)
+    p.y += 0.192
+    const helmet = p.project(camera).y
+    const bow = p.set(0, 0.494, -1.642).applyMatrix4(this.hero.root.matrixWorld).project(camera).y
+    const clearance = 0.5 - 0.5 * Math.max(bow, helmet)
+    p.set(x, y + this.world.field.height(x, z), z).project(camera)
+    return { x: 0.5 + 0.5 * p.x, y: 0.5 - 0.5 * p.y, clearance }
   }
+  private imprint = new T.Mesh(
+    rivalGeometry(0),
+    new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
+  )
   private hero: ReturnType<typeof buildPlayer>
-  private venue: T.Group
-  private course = new Scenery()
-  private traffic = new Traffic()
+
+  private prepared = new WeakSet<T.Material>()
+  private shaders: T.Mesh[] = []
+  private course = new Scenery((group) => {
+    group.traverse((obj) => {
+      if (obj instanceof T.Mesh && !Array.isArray(obj.material) && !this.prepared.has(obj.material)) {
+        this.prepared.add(obj.material)
+        this.shaders.push(obj)
+      }
+    })
+  })
+  private traffic = new Traffic((mesh) => this.shaders.push(mesh))
   private effects = new Spray()
-  private exhaust = new Exhaust()
-  private qualityFactor = 1
-  private windowTime = 0
-  private frames = 0
-  private fastWindows = 0
+  private spray = new Spindrift()
+  private budget = new FrameBudget()
   private low = false
   private phase = 0
+  resultView?: { width: number; height: number }
   private compiled = false
-  private feverLight = 0
+
   private garageYaw = 0
+  private detail: Detail | null = null
+  private roll = 0
+  private pitch = 0
+  private brace = 0
   private home = locate(0)
   private lastRun: Race | null = null
   readonly ready: Promise<unknown>
@@ -50,19 +73,27 @@ export class GameRenderer {
   ) {
     this.renderer = new T.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: false,
       alpha: false,
       powerPreference: 'high-performance',
     })
     this.renderer.shadowMap.type = T.PCFShadowMap
+    // Keep one program layout across quality switches. Disabling the shadow
+    // define forces a second compile of every ship and shore material, often
+    // deferred until the first light probe refresh at the river.
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.autoUpdate = false
     this.renderer.info.autoReset = false
-    this.world = new WaterWorld(this.scene)
-    this.ready = this.world.ready
-    this.venue = titleVenue(this.scene)
+    this.world = new WaterWorld(this.scene, this.renderer, settings.quality === 'high')
+    this.ready = Promise.all([this.world.ready, this.course.ready])
+
     this.hero = buildPlayer(levels)
+    if (settings.quality !== 'low')
+      this.traffic.prepareFleet(Object.values(levels).every((level) => level < 10) ? this.hero : undefined)
     this.prepareHero()
-    this.scene.add(this.course.root, this.traffic.root, this.effects.root, this.exhaust.mesh)
+    this.scene.add(this.course.root, this.traffic.root, this.effects.root, this.spray.points)
     this.view.camera.layers.enable(1)
+    this.view.camera.layers.enable(PLAYER)
     this.resize()
   }
 
@@ -70,14 +101,17 @@ export class GameRenderer {
   // old disposal handlers while the old context is still lost, before they can
   // delete stale buffers during a later tile swap or garage evolution in WebKit.
   releaseContext() {
+    this.traffic.releaseContext()
     this.compiled = false
+    this.shaders.length = 0
+    this.prepared = new WeakSet()
     this.scene.traverse((object) => {
       if (object instanceof T.InstancedMesh) object.dispose()
       if (object instanceof T.Mesh || object instanceof T.Points || object instanceof T.Line) {
         object.geometry.dispose()
         const materials = Array.isArray(object.material) ? object.material : [object.material]
         for (const m of materials) {
-          if (m instanceof T.MeshBasicMaterial) m.map?.dispose()
+          if (m.map instanceof T.Texture) m.map.dispose()
         }
       }
     })
@@ -86,83 +120,80 @@ export class GameRenderer {
 
   private prepareHero() {
     this.hero.root.traverse((o) => {
-      if (o instanceof T.Mesh && o.material.vertexColors) {
+      if (!(o instanceof T.Mesh)) return
+      o.layers.disable(0)
+      o.layers.enable(PLAYER)
+      if (o.material.vertexColors) {
         o.castShadow = true
         o.receiveShadow = true
       }
     })
+    this.imprint.layers.set(PROXY)
+    this.imprint.castShadow = true
+    this.hero.root.add(this.imprint)
     this.scene.add(this.hero.root)
   }
   rebuild(levels: Levels) {
+    this.imprint.removeFromParent()
     disposeModel(this.hero.root)
     this.hero = buildPlayer(levels)
     this.prepareHero()
   }
+  focus(detail: Detail | null) {
+    this.detail = detail
+    this.garageYaw = 0
+  }
   rotate(dx: number) {
     this.garageYaw += (dx * 4.561) / Math.min(innerWidth, innerHeight)
+    if (this.detail === 'motor')
+      this.garageYaw = clamp(this.garageYaw, 1.21 - views.motor.yaw, 5.07 - views.motor.yaw)
   }
 
   resize() {
     const w = innerWidth,
       h = innerHeight
     const quality = this.settings.quality
-    this.low = quality === 'low' || (quality === 'auto' && this.qualityFactor < 0.765)
-    const cap = quality === 'high' ? 2 : quality === 'low' ? 1 : 1.71
-    const mp = quality === 'high' ? 3.4 : quality === 'low' ? 0.84 : 2.16
-    const native = Math.min(cap, devicePixelRatio, Math.sqrt((mp * 1e6) / (w * h)))
-    const ratio = quality === 'auto' ? Math.max(Math.min(0.87, native), native * this.qualityFactor) : native
+    if (quality !== 'auto') this.budget.reset()
+    const { low, ratio } = resolution(quality, w, h, devicePixelRatio, this.budget.scale)
+    if (!low) this.traffic.prepareFleet()
+    this.low = low
     this.renderer.setPixelRatio(ratio)
     this.renderer.setSize(w, h, false)
     this.view.resize(w, h)
-    this.world.resize(w / h, !this.low)
+    coarseView(this.view.camera, this.low)
+    this.world.resize(
+      Math.floor(w * ratio),
+      Math.floor(h * ratio),
+      this.low ? 'low' : quality === 'high' ? 'high' : 'medium',
+    )
     this.effects.resize(h * ratio)
   }
-  private measure(dt: number) {
-    if (this.settings.quality !== 'auto' || dt <= 0 || dt > 0.12) return
-    this.frames++
-    this.windowTime += dt
-    if (this.windowTime < 2.41) return
-    const fps = this.frames / this.windowTime
-    this.windowTime = 0
-    this.frames = 0
-    const old = this.qualityFactor
-    this.fastWindows = fps > 56 ? this.fastWindows + 1 : 0
-    // Power-saving browsers can cap requestAnimationFrame at a steady 30 Hz.
-    // Once a small reduction has been tested there, retain detail if the cadence is stable.
-    if (fps < 43 && (!(fps > 29.2 && fps < 30.8) || this.qualityFactor > 0.9))
-      this.qualityFactor = Math.max(0.563, this.qualityFactor - 0.13)
-    if (this.fastWindows > 3) {
-      this.qualityFactor = Math.min(1, this.qualityFactor + 0.07)
-      this.fastWindows = 0
-    }
-    if (old !== this.qualityFactor) this.resize()
-  }
 
-  draw(dt: number, run: Race | null, garage: boolean, animate = true) {
-    if (run && animate) this.measure(dt)
+  draw(dt: number, run: Race | null, garage: boolean, animate = true, frameInterval = dt) {
+    if (run && animate && this.settings.quality === 'auto' && this.budget.sample(frameInterval)) this.resize()
     this.renderer.info.reset()
-    const { root, rider, head, charm } = this.hero
+    const { root, rider, head, charm, leg, prop } = this.hero
     const reduced = this.settings.reduced
     if (animate) this.phase += dt
     const t = this.phase
     if (this.lastRun !== run) {
       this.view.reset()
+      this.roll = this.pitch = this.brace = 0
       this.effects.reset()
       this.lastRun = run
-      this.windowTime = this.frames = 0
-      if (!run && this.qualityFactor < 1) {
-        this.qualityFactor = 1
-        this.resize()
+      if (!run) {
+        const scaled = this.budget.scale < 1
+        this.budget.reset()
+        if (scaled) this.resize()
       }
-      this.feverLight = 0
       this.garageYaw = 0
     }
-    this.venue.visible = !run
-    this.course.root.visible = this.traffic.root.visible = this.effects.root.visible = !!run
-    this.renderer.shadowMap.enabled = !this.low && (!run || this.settings.quality === 'high')
+
+    this.traffic.root.visible = this.effects.root.visible = !!run
     if (!run) {
       // During the opening animation there is budget between 30 Hz title frames.
       this.course.prepareStart()
+      this.course.home(this.low, reduced ? 0 : t)
       const sway = reduced ? 0.1 : 1
       root.position.set(0, 0.017 + 0.022 * Math.sin(t * 2) * sway, 0)
       root.rotation.set(0.016 * Math.sin(t * 1.119) * sway, 0, 0.023 * Math.sin(t * 1.87) * sway)
@@ -173,57 +204,99 @@ export class GameRenderer {
         0,
       )
       if (!garage) this.garageYaw = 0
-      this.view.frameBoat(reduced ? 0 : t, garage, this.garageYaw)
-      this.world.update(this.home, t, t * 0.154, 0, 0, 0, 0, 0, 0)
+      prop.rotation.z = 0.687
+      leg.rotation.y = 0
+      if (this.detail) this.view.inspect(this.detail, this.garageYaw)
+      else this.view.frameBoat(reduced ? 0 : t, garage, this.garageYaw)
+      this.world.update(this.home, t, 0, null, reduced)
     } else {
+      this.world.update(run.place, t, run.flow, run, reduced)
       const b = run.boat
       const clock = run.elapsed
       const tilt = clamp(b.vx / 13, -1, 1)
       const speed = clamp(b.throttle)
+      // Rotate the actual shaft in slipstream and on take-off. Integrate
+      // phase so acceleration never changes the previous blade angle.
+      prop.rotation.z = (prop.rotation.z + dt * (13 + speed * 276)) % (2 * Math.PI)
+      leg.rotation.y = approach(leg.rotation.y, -0.156 * b.steer, 17, dt)
       const bob = clamp(run.place.stage.wave * 0.59 + 0.14) * speed
       const crest = crestDistance(run.place)
       const ocean = swellHeight(crest, 0, b.x)
-      root.position.set(b.x, 0.025 + 0.07 * bob * Math.sin(clock * 7.41) + b.height + ocean, 0)
-      root.rotation.set(
-        0.036 * speed + b.pitch + (crest > 0 ? ocean * 0.064 : 0) + Math.sin(clock * 5.6) * 0.026 * bob,
-        -tilt * 0.317,
-        -tilt * 0.196 + 0.032 * bob * Math.sin(clock * 7.41),
+      const sea = this.world.field
+      this.course.update(run.flow, run.place, clock, this.low, sea.drop.lower, sea.transit)
+      const water = sea.height(b.x, 0, true) - sea.drop.water(0)
+      const heel = sea.height(b.x + 0.58, 0, true) - sea.height(b.x - 0.58, 0, true)
+      const trim = (sea.height(b.x, -0.94, true) - sea.height(b.x, 1.01, true)) * 0.5
+      const contact = clamp(1 - b.height * 1.3)
+      this.roll = approach(this.roll, clamp(heel, -0.19, 0.19) * contact, 13, dt)
+      this.pitch = approach(this.pitch, clamp(trim, -0.195, 0.195) * contact, 14, dt)
+      if (run.events.some((e) => e.type === 'bump')) this.brace = 1
+      this.brace = approach(this.brace, 0, 7.1, dt)
+      root.position.set(
+        b.x,
+        0.008 + 0.013 * bob * Math.sin(clock * 7.41) + b.height + ocean + (water - ocean) * contact,
+        0,
       )
-      rider.rotation.set(-0.132 - 0.055 * speed + 0.02 * Math.sin(clock * 8), -tilt * 0.24, -tilt * 0.39)
-      head.rotation.set(0.064, -tilt * 0.26, tilt * 0.187)
-      this.course.update(run.flow, clock, this.low)
-      this.traffic.update(run, this.low)
+      root.rotation.set(
+        0.051 * speed + b.pitch + this.pitch + Math.sin(clock * 5.6) * 0.012 * bob,
+        -tilt * 0.317,
+        -tilt * 0.196 + this.roll + 0.015 * bob * Math.sin(clock * 7.41),
+      )
+      const brace = clamp(-b.pitch * 3.8 + this.brace)
+      rider.rotation.set(
+        -0.078 - 0.14 * speed - 0.093 * brace + 0.012 * Math.sin(clock * 8),
+        -tilt * 0.16,
+        -tilt * 0.29,
+      )
+      head.rotation.set(0.096 + 0.076 * brace, -tilt * 0.22, tilt * 0.18)
+      this.view.chase(run, dt, ocean, sea.drop.progress)
+      if (this.resultView) this.view.finish(this.resultView.width, this.resultView.height)
+      this.traffic.update(run, this.low, sea, this.view.camera, this.renderer.domElement.height)
       for (const e of run.events) {
         if (e.type === 'burst')
           this.effects.burst(e.effect, e.x, e.z, e.y, this.low ? Math.ceil(e.count * 0.65) : e.count)
-        else if (e.type === 'bump') this.view.shake(e.strength)
       }
-      this.effects.update(dt, run, this.low)
-      this.view.chase(run, dt, reduced, ocean)
-      this.feverLight = approach(this.feverLight, run.fever > 0 ? 1 : 0, 6.7, dt)
-      this.world.update(run.place, t, run.flow, b.x, tilt, b.height, speed, run.power, this.feverLight)
+
+      this.effects.update(dt, run, this.world.sunlight, this.world.intensity)
     }
+    this.hero.pose(run?.boat.steer ?? 0, run?.boat.throttle ?? 0)
     charm.rotation.set(
       0,
       (run ? -0.27 : -1.87) + Math.sin(t * 2.26) * 0.065,
       reduced ? 0 : 0.053 * Math.sin(t * 3.5),
     )
-    this.exhaust.update(run, dt, root)
+    this.spray.points.visible = !!run
+    if (run)
+      this.spray.update(
+        run,
+        this.view.camera,
+        this.renderer.domElement.height,
+        this.world.sunlight,
+        this.world.sunDirection,
+        this.world.intensity,
+        this.low,
+        this.world.field,
+      )
+    this.renderer.shadowMap.needsUpdate = true
     this.world.render(
       this.renderer,
       this.scene,
       this.view.camera,
-      this.low ? 3 : run && this.settings.quality === 'auto' ? 2 : 1,
+      this.resultView ? 1 : this.low ? 3 : run && this.settings.quality === 'auto' ? 2 : 1,
     )
     if (!run && !this.compiled && this.phase > 0.088) {
       this.compiled = true
       this.traffic.prepareStart()
-      const useShadows = this.renderer.shadowMap.enabled
-      this.renderer.shadowMap.enabled = this.settings.quality === 'high'
       // Compile the racing materials while the title is visible, without blocking input.
-      void this.renderer.compileAsync(this.scene, this.view.camera)
-      this.renderer.shadowMap.enabled = useShadows
+      this.world.precompile(this.renderer, this.scene, this.scene, this.view.camera)
+      this.shaders.length = 0
+    } else if (this.shaders.length) {
+      const next = this.shaders.shift()!
+      this.world.precompile(this.renderer, next, this.scene, this.view.camera)
     }
+  }
+  settleQuality() {
+    return this.world.settleQuality()
   }
   diagnostics() {
     const r = this.renderer.info

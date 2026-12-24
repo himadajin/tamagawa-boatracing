@@ -1,91 +1,94 @@
 import * as T from 'three'
+import { orbitalLeg } from './orbits'
 import type { Race } from '../game/race'
 import { approach, clamp, mix } from '../game/math'
 
+export const views = {
+  hull: { height: 0.51, center: 0.043, yaw: 2.396, range: 4.61, rise: 1.23, radius: 1.962, halfHeight: 1.53 },
+  motor: { height: 0.43, center: 1.36, yaw: 2.786, range: 1.78, rise: 0.58, radius: 0.562, halfHeight: 0.76 },
+  driver: {
+    height: 0.847,
+    center: 0.138,
+    yaw: 1.093,
+    range: 1.94,
+    rise: 0.286,
+    radius: 0.522,
+    halfHeight: 0.731,
+  },
+}
+export type Detail = keyof typeof views
+/** Lens shifts keep the optical axis horizontal during steering. */
 export class ChaseCam {
-  camera = new T.PerspectiveCamera(45, 1, 0.078, 480)
-  aspect = 1
+  camera = new T.PerspectiveCamera(53, 1, 0.085, 2800)
+  private aspect = 1
+  private elevation = 0
   resize(w: number, h: number) {
-    this.aspect = w / h
-    this.camera.aspect = this.aspect
+    this.camera.aspect = this.aspect = w / h
   }
-  frameBoat(t: number, garage: boolean, yaw = 0) {
+  frameBoat(_t: number, garage: boolean, yaw = 0) {
     const a = this.aspect,
-      cam = this.camera
-    const wide = a >= 1.17 ? 1 : 0
-    const angle = (garage ? 1.05 : mix(0.888, 0.795, wide)) + Math.sin(t * 0.24) * 0.042 + yaw
-    const fov = garage
-      ? wide
-        ? Math.max(0.438, 0.817 / a)
-        : Math.max(0.848, 0.451 / a)
-      : wide
-        ? Math.max(0.392, 0.694 / a)
-        : Math.max(0.616, 0.43 / a)
-    const range = garage ? 5.26 : 4.75
-    cam.fov = (2 * Math.atan(fov) * 180) / Math.PI
-    cam.position.set(
-      -range * Math.sin(angle),
-      (garage ? 2.35 : mix(1.91, 1.57, wide)) + 0.058 * Math.sin(t * 0.72),
-      -range * Math.cos(angle),
-    )
-    cam.up.set(0, 1, 0)
-    cam.lookAt(0, 0.646, 0)
-    cam.clearViewOffset()
+      wide = a >= 1.17
+    const angle = (garage ? 1.16 : 2.446) + yaw
+    const cam = this.camera
+    const f = wide ? Math.max(0.36, 0.715 / a) : Math.max(0.57, 0.446 / a)
+    const range = garage ? 4.65 : 3.89
+    cam.fov = (2 * Math.atan(f) * 180) / Math.PI
+    cam.position.set(-range * Math.sin(angle), garage ? 1.94 : 1.238, -range * Math.cos(angle))
+    cam.lookAt(0, 0.52, 0)
     this.offset(
-      garage ? mix(0.5 + 0.031 * Math.sin(angle), 0.751, wide) : mix(0.555, 0.727, wide),
-      garage ? mix(0.216, 0.468, wide) : mix(0.55, 0.614, wide),
+      wide ? (garage ? 0.731 : 0.666) : garage ? 0.5 : 0.437,
+      garage ? (wide ? 0.47 : 0.218) : wide ? 0.575 : 0.53,
     )
   }
-  private followX = 0
-  private sway = 0
-  private kick = 0
-  private zoom = 0
-  private landing = 0
+  // Manual inspection of the actual upgraded meshes, separate from the
+  // race rig. Keep the motor above the mounting bracket while orbiting it.
+  inspect(detail: Detail, yaw: number) {
+    const cam = this.camera
+    const v = views[detail]
+    const angle = v.yaw + yaw
+    const distance = Math.hypot(v.range, v.rise)
+    const field = Math.max(v.radius / this.aspect, v.halfHeight)
+    cam.position.set(-v.range * Math.sin(angle), v.height + v.rise, v.center - v.range * Math.cos(angle))
+    cam.lookAt(0, v.height, v.center)
+    cam.fov = (2 * Math.atan(field / distance) * 180) / Math.PI
+    this.offset(0.5, this.aspect > 1.17 ? 0.473 : 0.455)
+  }
   reset() {
-    this.followX = 0
-    this.sway = 0
-    this.kick = 0
-    this.zoom = 0
-    this.landing = 0
+    this.elevation = 0
+    this.camera.far = 2800
   }
-  shake(amount: number) {
-    this.kick = Math.max(this.kick, amount)
+  chase(r: Race, dt: number, ocean: number, drop = 0) {
+    const cam = this.camera
+    // Include the tower beyond Shiba on the approach to Tokyo Bay. Keep
+    // the shorter depth range everywhere else, including the garage.
+    cam.far = r.place.stage.id === 'rainbow' || r.place.next.id === 'rainbow' ? 4650 : 2800
+    const wide = clamp((this.aspect - 0.72) / 0.7)
+    // Preserve the 2.12 m / 5.8 m camera from the approved chase shot.
+    // The rig rises gently on fast craft so the passing side stays visible.
+    const fast = clamp((r.boat.speed - 26) / 63)
+    this.elevation = approach(this.elevation, r.boat.height + ocean, 12, dt)
+    const distance = 5.8 + 0.89 * fast + 0.46 * wide
+    const falling = Math.sin(Math.PI * drop)
+    const height = 2.12 + 0.56 * fast + 0.18 * wide + 0.66 * falling
+    cam.position.set(r.boat.x, height + this.elevation * 0.95, distance)
+    cam.rotation.set(-(0.157 + 0.03 * fast + 0.036 * wide + 0.118 * falling), 0, 0)
+    const space = orbitalLeg(r.place)
+    cam.fov = mix(53, 46 + 7 * space, wide) + fast * 2.5
+    this.offset(0.5, 0.5 + space * (0.084 + 0.013 * wide))
   }
-  chase(r: Race, dt: number, reduced: boolean, ocean = 0) {
-    const b = r.boat,
-      cam = this.camera,
-      mobile = clamp((1.29 - this.aspect) * 1.42)
-    const effect = reduced ? 0.1 : 1
-    this.sway = approach(this.sway, b.steer, 6.54, dt)
-    this.zoom = approach(
-      this.zoom,
-      clamp(b.throttle, 0, 1) * 0.31 + r.power * 0.48 + (b.boost ? 0.14 : 0),
-      3.48,
-      dt,
-    )
-    this.followX = clamp(approach(this.followX, b.x, 10.3 + mobile * 4.2, dt), b.x - 1.71, b.x + 1.71)
-    this.landing = approach(this.landing, b.height + ocean, 6.21, dt)
-    this.kick = approach(this.kick, 0, 8.14, dt)
-    const extra = this.zoom * (reduced ? 0.35 : 1),
-      t = r.elapsed
-    const shake = this.kick * effect
-    const range = 7.31 + mobile * 1.15 + extra * 1.07
-    const height = 3.72 + mobile * 1.42 + extra * 0.495
-    const aim = 0.65 + this.landing * 0.65
-    const x = this.followX
-    cam.position.set(
-      x - this.sway * 0.47 + shake * Math.sin(t * 83) * 0.45,
-      height + this.landing * 0.777 + shake * Math.cos(t * 79) * 0.361,
-      range,
-    )
-    cam.fov = 46.5 + mobile * 16.2 + extra * 11.951
-    const pitch = Math.atan2(height - 0.65, range) - Math.atan(0.472 * Math.tan((cam.fov * Math.PI) / 360))
-    cam.up.set(0, 1, 0)
-    cam.lookAt(x + this.sway * 0.31, aim + height - 0.65 - Math.tan(pitch) * range, 0)
-    cam.rotateZ((-this.sway * 0.038 + shake * 0.024 * Math.sin(t * 91)) * effect)
-    this.offset(0.5, 0.5)
+  // Recompose a single frozen finish frame into the unobscured part of
+  // the same framebuffer. Keep the driver's pose, world position and lens
+  // axis, and change both pixel scales together so the boat stays in proportion.
+  finish(width: number, height: number) {
+    const camera = this.camera
+    const p = camera.projectionMatrix.elements
+    const scale = height < 1 ? Math.min(1, 1.14 * height) : 1
+    p[0] *= scale
+    p[5] *= scale
+    p[8] += 1 - width
+    p[9] = (1 + p[9]) * height - 1
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
   }
-
   private offset(x: number, y: number) {
     const cam = this.camera
     cam.updateProjectionMatrix()

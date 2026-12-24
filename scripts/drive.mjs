@@ -1,7 +1,7 @@
 // Run a real-time, drag-only race, including the results tally and a reload.
 // PW_BROWSER=chromium uses a locally installed Playwright browser instead of Chrome.
 import { openGame, apple } from './test-server.mjs'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { strict as assert } from 'node:assert'
 
 const out = 'output/playwright'
@@ -45,8 +45,13 @@ try {
     const { aim } = await import('/scripts/balance.ts')
     window.aim = aim
     window.frameTimes = []
+    window.waterways = []
     function frame(now) {
-      if (window.tamagawa.screen === 'race') window.frameTimes.push(now)
+      if (window.tamagawa.screen === 'race') {
+        window.frameTimes.push(now)
+        const p = window.tamagawa.run.place
+        window.waterways.push(p.lap + '-' + p.stage.id)
+      }
       requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
@@ -65,6 +70,7 @@ try {
     fever = false,
     returned = false,
     captured = false
+  const snapshots = []
   const start = Date.now()
   const shot = async (label) =>
     page.screenshot({ path: out + '/drive-' + level + '-' + label + '.png', scale: 'css' })
@@ -98,22 +104,55 @@ try {
     if (info.end) {
       if (!returned) await touch('touchEnd')
       await page.locator('.prize').tap()
+      await page
+        .locator('.result')
+        .evaluate(async (el) => Promise.all(el.getAnimations().map((a) => a.finished)))
       await shot('finished')
       console.log('Finished', info)
       const timing = await page.evaluate(() => {
-        const frames = window.frameTimes
-        const dt = frames
-          .slice(1)
-          .map((x, i) => x - frames[i])
-          .sort((a, b) => a - b)
-        return {
-          frames: frames.length,
-          p99: dt[Math.floor(dt.length * 0.99)],
-          worst: dt.at(-1),
-          slow: dt.filter((x) => x > 50).length,
+        const frames = window.frameTimes,
+          areas = window.waterways
+        const intervals = frames.slice(1).map((v, i) => v - frames[i])
+        function summarize(times) {
+          const sorted = times.slice().sort((a, b) => a - b)
+          const ms = times.reduce((sum, n) => sum + n, 0)
+          const percent = (v) => +(sorted[Math.floor(v * (sorted.length - 1))] ?? 0).toFixed(2)
+          return {
+            frames: times.length,
+            duration: +(ms / 1000).toFixed(2),
+            fps: ms ? +((times.length * 1000) / ms).toFixed(2) : 0,
+            p95: percent(0.95),
+            p99: percent(0.99),
+            worst: percent(1),
+            over50: times.filter((x) => x > 50).length,
+          }
         }
+        const stages = [...new Set(areas)].map((waterway) => ({
+          waterway,
+          ...summarize(intervals.filter((_, i) => areas[i] === waterway)),
+        }))
+        return { overall: summarize(intervals), stages }
       })
-      console.log(timing)
+      const report = {
+        version: browser.version(),
+        viewport: page.viewportSize(),
+        pixelRatio: 2,
+        level,
+        mode,
+        returnAfter,
+        reason: await page.evaluate(() => window.tamagawa.run.end ?? 'return'),
+        quality: await page.evaluate(() => window.tamagawa.save.settings.quality),
+        result: info,
+        snapshots,
+        ...timing,
+      }
+      await mkdir('output/performance', { recursive: true })
+      await writeFile(
+        'output/performance/drive-' + level + '-' + mode + '.json',
+        JSON.stringify(report, null, 2) + '\n',
+      )
+      console.log(timing.overall)
+      console.table(timing.stages)
       const before = await page.evaluate(() => window.tamagawa.save)
       assert.equal(before.cash, info.cash)
       assert.equal(before.runs, 1)
@@ -134,13 +173,9 @@ try {
     if (info.seconds > checkpoint || info.area !== prevArea) {
       const { metrics } = await client.send('Performance.getMetrics')
       const get = (name) => metrics.find((m) => m.name === name)?.value ?? 0
-      console.log(
-        JSON.stringify({
-          ...info,
-          heapMiB: Math.round(get('JSHeapUsedSize') / 1048576),
-          nodes: get('Nodes'),
-        }),
-      )
+      const sample = { ...info, heapMiB: Math.round(get('JSHeapUsedSize') / 1048576), nodes: get('Nodes') }
+      snapshots.push(sample)
+      console.log(JSON.stringify(sample))
       if (info.area !== prevArea && prevArea !== -1) await shot(info.lap + '-' + info.stage)
       prevArea = info.area
       checkpoint = info.seconds + 10

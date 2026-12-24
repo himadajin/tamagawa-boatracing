@@ -6,7 +6,7 @@ import { clamp } from './math'
 
 export const SAVE_KEY = 'tamagawa.boatracing'
 export const VERSION = 1
-export type Quality = 'auto' | 'low' | 'high'
+export type Quality = 'auto' | 'low' | 'medium' | 'high'
 export interface Settings {
   music: number
   effects: number
@@ -64,17 +64,32 @@ export function freshSave(): Save {
     },
   }
 }
+// Highest priority first, preserving the rank shown by existing saves.
+// The records view and title settlement evaluate precisely the same rules.
+const honors = [
+  { name: '多摩川の神', area: STAGES.length },
+  { name: '時空を超えし者', fasterThan: 1079252849 },
+  { name: '銀河級競艇選手', area: 16 },
+  { name: '七つの海の覇者', area: 13 },
+  { name: '地球最速の選手', speed: 40000 },
+  { name: '音速の競艇選手', speed: 1225 },
+  { name: '太平洋の怪物', area: 6 },
+  { name: '東京湾の支配者', area: 3 },
+  { name: '多摩川のエース', area: 1 },
+  { name: '新人選手', area: 0 },
+] as const
+type Honor = (typeof honors)[number]
+function achieved(h: Honor, area: number, speed: D) {
+  if ('area' in h) return area >= h.area
+  if ('speed' in h) return speed.gte(h.speed)
+  return speed.gt(h.fasterThan)
+}
 function honor(area: number, speed: D) {
-  if (area >= STAGES.length) return '多摩川の神'
-  if (speed.gt(1079252849)) return '時空を超えし者'
-  if (area >= 16) return '銀河級競艇選手'
-  if (area >= 13) return '七つの海の覇者'
-  if (speed.gte(40000)) return '地球最速の選手'
-  if (speed.gte(1225)) return '音速の競艇選手'
-  if (area >= 6) return '太平洋の怪物'
-  if (area >= 3) return '東京湾の支配者'
-  if (area >= 1) return '多摩川のエース'
-  return '新人選手'
+  return honors.find((h) => achieved(h, area, speed))!.name
+}
+export function titles(save: Pick<Save, 'bestArea' | 'bestSpeed'>) {
+  const speed = new D(save.bestSpeed)
+  return honors.map((h) => ({ ...h, unlocked: achieved(h, save.bestArea, speed) })).reverse()
 }
 
 export function settle(save: Save, result: Result, milestones: Iterable<number>): Save {
@@ -142,7 +157,7 @@ export function parseSave(text: string): Save {
       if (Number.isFinite(opts[key]))
         s.settings[key] = key === 'sensitivity' ? clamp(opts[key], 0.55, 1.8) : clamp(opts[key])
     }
-    if (['auto', 'low', 'high'].includes(opts.quality)) s.settings.quality = opts.quality
+    if (['auto', 'low', 'medium', 'high'].includes(opts.quality)) s.settings.quality = opts.quality
   }
   return s
 }

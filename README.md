@@ -11,12 +11,14 @@
   <img src="docs/tanker.png" width="24%" alt="東京湾でタンカーをひっくり返した瞬間" />
 </p>
 
+冬空の府中から東京湾へ抜け、大洋を越えて地球の外へ。艇の真後ろから、移り変わる水と空、他艇の航跡を見ながら進路を選びます。[20水域の風景と寸法・資料](docs/ART.md)には後半の映像も含みます。
+
 ## すぐに遊ぶ
 
 Node.js 22.13以上とnpmを使用します。開発と検証にはNode.js 24を使いました。
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
@@ -28,10 +30,10 @@ npm run dev
 | 直進 | 指を離す | マウスまたはキーを離す |
 | 一時停止・再開 | 右上の一時停止ボタン、再開ボタン | 画面のボタン、Esc、P |
 | 自主帰還 | 一時停止中に「賞金を受け取って帰還」 | 同左 |
-| 艇を見る | ガレージで艇を左右にドラッグ | 同左 |
+| 艇を見る | ガレージで左右にドラッグ。拡大ボタンで艇全体・船外機・選手を切り替える | ドラッグまたは左右矢印 |
 | 結果の早送り | 結果の数字をタップ | 同じ場所をクリック |
 
-アクセルは自動です。初めは中央のコインを追い、緑の燃料缶を拾って橋の先を目指してください。青いゲートは加速、オレンジの台はジャンプ、紫の「×2」は賞金倍増です。黄金艇や宝船の目印は金色の星です。
+アクセルは自動です。初めは中央のコインを追い、緑の燃料缶を拾って橋の先を目指してください。青緑のゲートは加速、白い矢印の浮き桟橋はジャンプ、「×2」は賞金倍増です。黄金艇や宝船の目印は金色の星です。
 
 - 初期燃料は約60秒分。燃料缶、水域への突入、転覆で補給できます。出力が足りない水域では燃料消費が速くなります。
 - コインやニアミスをつないでコンボを伸ばすと、フィーバーが自動発動します。速度3倍、賞金10倍、一時無敵。活躍すると最長13.5秒まで延長します。
@@ -53,7 +55,14 @@ Lv.10、25、50、100、200、500、1,000で進化し、その先はレベルが
 
 ## 設定とセーブ
 
-タイトル右上の歯車からBGMと効果音の音量・ミュート、画質、操舵感度、実況、画面の揺れを変更できます。ブラウザの制限に合わせ、音は最初のタップやキー入力から再生します。処理が重い端末では画質を「軽量」に変更してください。
+タイトル右上の歯車からBGMと効果音の音量・ミュート、画質、操舵感度、実況、画面の揺れを変更できます。ブラウザの制限に合わせ、音は最初のタップやキー入力から再生します。「画面の揺れを抑える」をオンにすると、衝突時のスロー演出や稲光、周辺のモーションブラーなどを抑えます。
+
+| 画質 | 主な違い |
+| --- | --- |
+| 自動（初期設定） | 実測したフレーム間隔で解像度と描画の負荷を調整。通常走行時は反射を2フレームごとに更新 |
+| 高画質 | 高精細な大気と天体、地形と艇の影、水面下の屈折、面の凹凸と接触部の陰影。対応環境では最大4倍のMSAAと、前のフレームを使った遠景のちらつき低減を併用 |
+| 中画質 | 水面の反射を毎フレーム更新。澄んだ水域に絞って水中の屈折を計算 |
+| 軽量 | 反射と影を3フレームごとに更新。水面と山の頂点数、描画距離、飛沫の数を削減 |
 
 進行状況は同じブラウザ、同じオリジンの `localStorage` に保存します。走行中は約2秒ごと、一時停止時、ページが非表示になるときにも精算見込みを上書きします。タブに戻ると一時停止中のレースを再開できます。再読み込みやタブを閉じた場合は前回の保存時点までの賞金と記録を受け取り、タイトルから再出走します。
 
@@ -71,12 +80,14 @@ npm run preview
 ビルド時にTypeScriptの型を検査します。プレビューの標準URLは [http://localhost:4173/](http://localhost:4173/) です。スマートフォンで試すときは、信頼できる同一ネットワーク内で `npm run preview -- --host 0.0.0.0` を実行し、表示されたネットワーク用URLを開いてください。
 
 1. 静的ホスティングのビルドコマンドを `npm ci && npm run build`、公開ディレクトリを `dist` にします。手動でアップロードする場合は `dist/` の中身をそのまま配置します。
-2. `index.html` と同じ階層に `assets/`、`audio/`、`licenses/`、`clouds.jpg`、`icon.svg` を置きます。Viteの `base` は `./` なので、ドメイン直下でも `/games/tamagawa/` のようなサブディレクトリでも動きます。
+2. `index.html` と同じ階層に `assets/`、`audio/`、`licenses/`、`surfaces/`、`terrain/`、`stratus.webp`、`stratus-compact.webp`、`icon.svg` を置きます。Viteの `base` は `./` なので、ドメイン直下でも `/games/tamagawa/` のようなサブディレクトリでも動きます。
 3. HTTPSで配信し、タイトル、出走時の音、帰還後の賞金、再読み込み後の復元を確認します。ESモジュールと音声の読み込みにHTTP配信が必要です。`index.html` の直接ダブルクリックは動作対象外です。
 
 実行時の外部API、CDN、データベースは使いません。ローカルの検証出力や制作途中のファイルを含む `output/` は配信不要です。
 
 ## テストと調整
+
+[描画と操作の検証記録](docs/VALIDATION.md)には、実時間のタッチ走行、画質別の負荷、配信版の起動時間、検証した端末条件をまとめました。
 
 ```sh
 npm test
@@ -84,7 +95,7 @@ npm run balance
 npm run format:check
 ```
 
-`npm test` はブラウザを起動せずに経済、物理、衝突、進行、セーブを検証します。`npm run balance` は同じ物理と報酬計算に4種類の操作を入力し、出走時間、賞金、到達水域、転覆、フィーバー率などを比較します。
+`npm test` はブラウザを起動せずに経済、物理、衝突、進行、セーブに加え、波の位相、航跡、天体の見かけの大きさ、橋の位置を検証します。`npm run balance` は同じ物理と報酬計算に4種類の操作を入力し、出走時間、賞金、到達水域、転覆、フィーバー率などを比較します。
 
 [ゲームバランスの調整方法と試走例](docs/TUNING.md)に、変更する定数、計算式、再現コマンドをまとめています。まず [balance.ts](src/game/balance.ts) の `RACE` と `ECONOMY`、[stages.ts](src/game/stages.ts) の `STAGES` を参照してください。
 
@@ -94,13 +105,17 @@ npm run format:check
 npm run test:browser
 npm run test:drive
 npm run test:tour
+npm run test:quality
+npm run test:profile -- high 5 lap
 npm run build
 npm run test:release
 ```
 
 - `test:browser` は各画面の表示、操作、音声のデコードと再生、強化、セーブ移行、ページ離脱時の保存、3種類の帰還を確認します。Chromeでは切り欠きのある端末の安全領域も模擬します。対応ブラウザではWebGLの中断と復帰も検証します。
-- `test:drive` は実時間でタッチ操舵を行います。`npm run test:drive -- 220 normal 420` なら全パーツLv.220で開始し、最長420秒で自主帰還します。
-- `test:tour` は撮影用に燃料と耐久力を補充しながら全20水域と次の周回を描画します。画像は `output/playwright/` に保存します。
+- `test:drive` は実時間でタッチ操舵を行います。`npm run test:drive -- 220 normal 420` なら全パーツLv.220で開始し、走行時間が420秒に達すると自主帰還します。水域別の描画間隔を `output/performance/drive-220-normal.json` に記録します。
+- `test:tour` は撮影用に燃料と耐久力を補充しながら全20水域と次の周回を描画します。画像は `output/playwright/` に保存します。浮動小数点に対応した環境ではHDRの各画面と反射用キューブマップの6面を読み戻し、不正な数値も検出します。
+- `test:quality` は大気や地球のデータ転送を意図的に遅らせ、画質を切り替えた後の解像度、メモリ解放、前の要求による描画の巻き戻りがないことを検証します。近距離の他艇の番号を調べ、主画面、反射、水面下の各描画で艇が二重に描かれないことも確認します。
+- `test:profile` は同じ乱数と操舵を使い、描画1回あたり指定数の物理ステップを進めます。上記の例は高画質・5ステップで、通常プレイより短い時間に全水域の読み込みを集中させます。
 - `test:release` は `dist/` をサブディレクトリに配置して、アセット、戦績保存、ライセンス、開発用の検査機能が除外されたことを確認します。
 
 Chromeを使わない場合は `npx playwright install chromium` の後に各コマンドへ `PW_BROWSER=chromium` を付けます。WebKitも `npx playwright install webkit` と `PW_BROWSER=webkit npm run test:browser` で検証できます。タッチイベントを送る `test:drive` はChromeまたはChromiumを使います。
@@ -108,7 +123,7 @@ Chromeを使わない場合は `npx playwright install chromium` の後に各コ
 ## 実装と素材
 
 - [src/main.ts](src/main.ts) が画面遷移、固定ステップの呼び出し、描画、保存をつなぎます。[src/game/](src/game/) 内の出走処理はThree.jsやDOMから独立しています。
-- [src/render/](src/render/) で艇・選手・観客席・地形を幾何形状から組み立てます。水面には反射用の別カメラ、複数の法線サンプル、波・白波・航跡を描くGLSLを使います。雲のマスクは [scripts/clouds.cpp](scripts/clouds.cpp) で制作し、生成済みのJPEGを同梱しています。通常の起動やビルドにC++は不要です。
+- [src/render/](src/render/) で艇・選手・観客席・地形を幾何形状から組み立てます。水面には反射用の別カメラ、複数の法線サンプル、波・白波・航跡を描くGLSLを使います。雲の光学的な厚さと散乱を [scripts/clouds.cpp](scripts/clouds.cpp) で事前計算し、描画時に風や光を反映します。空・地形・日本語書体の加工済みデータを同梱しているため、通常のビルドにC++やPythonは不要です。
 - [src/ui/](src/ui/) がロゴ、SVGアイコン、レース表示、ガレージ、設定を担当します。[src/audio/sound.ts](src/audio/sound.ts) が同梱の音源をWeb Audioで再生します。
 
 ソースコードのライセンスは [MIT](LICENSE) です。外部ライブラリとフォントのライセンス原文はビルドにも同梱します。
@@ -118,6 +133,7 @@ Chromeを使わない場合は `npx playwright install chromium` の後に各コ
 | Three.js、RoundedBoxGeometry | [MIT](public/licenses/three.txt) |
 | decimal.js | [MIT](public/licenses/decimal.js.txt) |
 | Barlow Condensed（Fontsource） | [SIL Open Font License 1.1](public/licenses/barlow-condensed.txt) |
-| Noto Sans JP Variable（Fontsource） | [SIL Open Font License 1.1](public/licenses/noto-sans-jp.txt) |
+| Tamagawa UI JP（Noto Sans JP の日本語サブセット） | [SIL Open Font License 1.1](public/licenses/noto-sans-jp.txt) |
+| 地球の地表・夜景、SRTM標高、雲分布、材質のスキャン、土星の環、恒星カタログ | [NASA・USGS・Solar System Scope・Poly Haven・HEASARC の出典と加工内容](public/licenses/environment.txt) |
 
-BGMの `summer.mp3`、船外機と水・衝突音の `water.mp3`、電子効果音の `arcade.mp3`、大量獲得と速度突破音の `jackpot.mp3` は、このゲーム向けにOpenAI Soundで生成した音源を編集したものです。外部の楽曲、写真、既存ゲームの3Dモデルは使用していません。
+BGMの `summer.mp3`、船外機と水・衝突音の `water.mp3`、電子効果音の `arcade.mp3`、大量獲得と速度突破音の `jackpot.mp3` は、このゲーム向けにOpenAI Soundで生成した音源を編集したものです。3Dモデルとロゴは本作用にコードで制作しています。

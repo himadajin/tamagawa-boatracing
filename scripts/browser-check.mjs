@@ -1,4 +1,5 @@
 import { openGame, apple } from './test-server.mjs'
+import { checkTelemetry } from './telemetry.mjs'
 import { mkdir, readFile } from 'node:fs/promises'
 import { strict as assert } from 'node:assert'
 
@@ -20,7 +21,11 @@ try {
     if (m.type() === 'error') warnings.push(m.text())
   })
   const shot = async (name) =>
-    page.screenshot({ path: out + '/' + (apple ? 'webkit-' : '') + name + '.png', scale: 'css' })
+    page.screenshot({
+      path: out + '/' + (apple ? 'webkit-' : '') + name + '.png',
+      scale: 'css',
+      animations: 'disabled',
+    })
   const button = (name) => page.getByRole('button', { name, exact: true })
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('tamagawa.boatracing')))
   const size = async (width, height) => {
@@ -73,7 +78,13 @@ try {
   await button('設定').tap()
   await button('BGMの再生').tap()
   await button('効果音の再生').tap()
-  await page.locator('#quality').selectOption('low')
+  for (const q of ['medium', 'high', 'low']) {
+    await page.locator('#quality').selectOption(q)
+    assert.equal((await saved()).settings.quality, q)
+    await page.evaluate(() => window.tamagawa.view.settleQuality())
+    const dpr = await page.evaluate(() => window.tamagawa.view.diagnostics().scale)
+    assert.equal(dpr, q === 'medium' ? 1.5 : q === 'high' ? 2 : 1)
+  }
   await page.locator('#sensitivity').fill('120')
   await shot('settings')
   await page.locator('[data-action="back"].launch').tap()
@@ -155,9 +166,33 @@ try {
   assert.equal(settled.runs, 1)
   assert(Number(settled.cash) >= 300)
   await shot('result')
+  assert.match(await page.locator('.run-time b').innerText(), /^\d{2}:\d{2}\.\d$/)
+  const finishFraming = async () => {
+    const subject = await page.evaluate(() => {
+      const view = window.tamagawa.view
+      const { x, y } = view.project(window.tamagawa.run.boat.x, 0.725, 0)
+      const board = document.querySelector('.result')
+      return { x: x * innerWidth, y: y * innerHeight, w: board.offsetLeft, h: board.offsetTop }
+    })
+    assert(
+      subject.x > 0 && subject.y > 0 && (subject.x < subject.w || subject.y < subject.h),
+      'Hidden boat ' + JSON.stringify(subject),
+    )
+  }
+  await finishFraming()
   if (!compact) {
     await size(320, 568)
     await shot('result-small')
+    await finishFraming()
+    for (const [w, h] of [
+      [375, 667],
+      [768, 1024],
+      [1366, 768],
+    ]) {
+      await size(w, h)
+      await shot('result-' + w)
+      await finishFraming()
+    }
     await size(844, 390)
     await shot('result-wide')
     await size(390, 844)
@@ -190,6 +225,36 @@ try {
   await button('上書きする').tap()
   await button('ガレージ').tap()
   await button('×10').tap()
+  const fitted = await saved()
+  await button('艇を拡大').tap()
+  for (const name of ['艇全体', '船外機', '選手']) {
+    await button(name).tap()
+    assert.equal(await button(name).getAttribute('aria-pressed'), 'true')
+    assert.equal(await page.locator('.inspect-modes [aria-pressed=true]').count(), 1)
+    await page.waitForTimeout(180)
+    await shot('inspection-' + (await button(name).getAttribute('data-focus')))
+  }
+  const rotation = () => page.evaluate(() => window.tamagawa.view.garageYaw)
+  const start = await rotation()
+  await page.mouse.move(87, 300)
+  await page.mouse.down()
+  await page.mouse.move(213, 315, { steps: 4 })
+  await page.mouse.up()
+  assert((await rotation()) > start + 1, 'Drag did not rotate the boat')
+  const turn = await rotation()
+  await page.keyboard.press('ArrowLeft')
+  assert((await rotation()) < turn, 'Keyboard inspection rotation did not respond')
+  if (!compact) {
+    await size(320, 568)
+    await shot('inspection-320')
+    await size(844, 390)
+    await shot('inspection-wide')
+    await size(390, 844)
+  }
+  await page.keyboard.press('Escape')
+  assert.equal(await button('×10').getAttribute('aria-pressed'), 'true')
+  assert.deepEqual(await saved(), fitted, 'Inspection changed the player inventory')
+
   await page.locator('[data-buy="motor"]').tap()
   assert.equal((await saved()).levels.motor, 55)
   await button('最大').tap()
@@ -231,6 +296,15 @@ try {
   assert.equal(restored.cash, checkpoint.cash)
   await button('戦績').tap()
   await shot('records')
+  await page.locator('.rank summary').tap()
+  assert.equal(await page.locator('.rank li').count(), 10)
+  assert.equal(
+    await page.locator('.rank .earned b').last().textContent(),
+    await page.locator('.rank strong').textContent(),
+  )
+  await shot('titles')
+  await page.locator('.rank summary').tap()
+  assert.equal(await page.locator('.rank[open]').count(), 0)
   if (!apple) {
     await size(320, 568)
     const client = await page.context().newCDPSession(page)
@@ -244,6 +318,8 @@ try {
     await page.waitForFunction(() => document.querySelector('.records').scrollTop > 45)
     await size(390, 844)
   }
+  await page.locator('.records .launch').tap()
+  await button('戦績').tap()
   await button('閉じる').tap()
   await button('出走する').tap()
   await page.waitForFunction(() => window.tamagawa.run.elapsed > 0.15)
@@ -311,6 +387,7 @@ try {
       }
     }
   }
+  if (!compact) await checkTelemetry(page, size, shot)
   console.log('Graphics context recovery', canLose ? 'passed' : 'extension unavailable')
   assert.deepEqual(warnings, [])
   console.log(

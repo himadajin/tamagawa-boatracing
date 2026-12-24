@@ -1,3 +1,4 @@
+import { FALLS } from './landmarks'
 import { smooth, mix } from './math'
 
 export const STAGES = [
@@ -8,10 +9,6 @@ export const STAGES = [
     length: 600,
     width: 12,
     odds: 1,
-    water: 0x00c4df,
-    depth: 0x0064a4,
-    sky: 0x0077e6,
-    haze: 0xc3f1ff,
     wave: 0.38,
     line: 'さあ、各艇一斉にスタートしました。',
   },
@@ -21,10 +18,6 @@ export const STAGES = [
     length: 600,
     width: 11,
     odds: 1.6,
-    water: 0x40dac5,
-    depth: 0x007da1,
-    sky: 0x078be9,
-    haze: 0xc6f5ff,
     wave: 0.42,
     line: '1号艇、場外に出ました。レースは続きます。',
   },
@@ -34,10 +27,6 @@ export const STAGES = [
     length: 600,
     width: 15,
     odds: 2.3,
-    water: 0x47e1ee,
-    depth: 0x1177b5,
-    sky: 0x187adf,
-    haze: 0xfff1cf,
     wave: 0.62,
     line: '離陸機と並んで、1号艇が進みます。',
   },
@@ -47,10 +36,6 @@ export const STAGES = [
     length: 600,
     width: 16,
     odds: 3.7,
-    water: 0x41cdd9,
-    depth: 0x165097,
-    sky: 0x427ce1,
-    haze: 0xffcf9e,
     wave: 0.72,
     line: 'ここからは大型船も参戦です。',
   },
@@ -60,10 +45,6 @@ export const STAGES = [
     length: 480,
     width: 7.6,
     odds: 5,
-    water: 0x75cddc,
-    depth: 0x253c89,
-    sky: 0x6551ad,
-    haze: 0xff9888,
     wave: 0.25,
     line: 'ビルの谷間、狭い水路に入ります。',
   },
@@ -73,10 +54,6 @@ export const STAGES = [
     length: 540,
     width: 14,
     odds: 7.5,
-    water: 0x225ab9,
-    depth: 0x071f50,
-    sky: 0x071136,
-    haze: 0x754a94,
     wave: 0.55,
     line: 'ライトアップは1号艇の通過に合わせました。',
   },
@@ -86,10 +63,6 @@ export const STAGES = [
     length: 660,
     width: 18,
     odds: 11,
-    water: 0x009fdf,
-    depth: 0x002f82,
-    sky: 0x0876c8,
-    haze: 0xd5fbff,
     wave: 1.85,
     line: '第1ターンマークはまだ見えません。',
   },
@@ -99,10 +72,6 @@ export const STAGES = [
     length: 540,
     width: 8.5,
     odds: 16,
-    water: 0x56dac9,
-    depth: 0x147284,
-    sky: 0x35a9df,
-    haze: 0xffe8b7,
     wave: 0.26,
     line: '地元のゴンドラが先頭争いに加わります。',
   },
@@ -112,10 +81,6 @@ export const STAGES = [
     length: 600,
     width: 12,
     odds: 24,
-    water: 0x43c6bb,
-    depth: 0x017794,
-    sky: 0x59acdf,
-    haze: 0xffdfa2,
     wave: 0.34,
     line: '大型船が順番に通航しています。',
   },
@@ -125,10 +90,6 @@ export const STAGES = [
     length: 540,
     width: 13,
     odds: 36,
-    water: 0x7bb989,
-    depth: 0x286885,
-    sky: 0xcc755f,
-    haze: 0xffce72,
     wave: 0.49,
     line: '右手のピラミッドはコース内です。',
   },
@@ -138,10 +99,6 @@ export const STAGES = [
     length: 600,
     width: 10,
     odds: 54,
-    water: 0x95bf5f,
-    depth: 0x126455,
-    sky: 0x359ed1,
-    haze: 0xdbfbbb,
     wave: 0.55,
     line: '倒木が続きます。艇の調子は良好です。',
   },
@@ -151,10 +108,6 @@ export const STAGES = [
     length: 540,
     width: 15,
     odds: 84,
-    water: 0x8cffe8,
-    depth: 0x2079bc,
-    sky: 0x3993ef,
-    haze: 0xeafdfb,
     wave: 1.5,
     line: 'まもなく落差です。着水も判定の対象です。',
   },
@@ -164,10 +117,6 @@ export const STAGES = [
     length: 660,
     width: 16,
     odds: 120,
-    water: 0x83e2fc,
-    depth: 0x194ca4,
-    sky: 0x347cce,
-    haze: 0xf5fdff,
     wave: 0.86,
     line: '氷山を割ってなお、先頭は1号艇です。',
   },
@@ -177,10 +126,6 @@ export const STAGES = [
     length: 600,
     width: 15,
     odds: 180,
-    water: 0x7a70dc,
-    depth: 0x181964,
-    sky: 0x241867,
-    haze: 0xd885df,
     wave: 1.28,
     line: '現在地を見失いました。競走を続行します。',
   },
@@ -190,10 +135,6 @@ export const STAGES = [
     length: 660,
     width: 15,
     odds: 270,
-    water: 0x11ddb8,
-    depth: 0x1d686a,
-    sky: 0x318996,
-    haze: 0xf6efa3,
     wave: 1.2,
     line: 'ここで初出場の首長竜が姿を見せました。',
   },
@@ -203,10 +144,6 @@ export const STAGES = [
     length: 540,
     width: 10,
     odds: 420,
-    water: 0xffb72d,
-    depth: 0xa91c0b,
-    sky: 0x341236,
-    haze: 0xff6b36,
     wave: 0.64,
     line: 'ただいまの水温、千二百度です。',
   },
@@ -216,10 +153,6 @@ export const STAGES = [
     length: 660,
     width: 17,
     odds: 650,
-    water: 0x7256f3,
-    depth: 0x12125d,
-    sky: 0x070b31,
-    haze: 0x5042b0,
     wave: 0.79,
     line: '1号艇、星間航路に進入しました。',
   },
@@ -229,10 +162,6 @@ export const STAGES = [
     length: 720,
     width: 17,
     odds: 990,
-    water: 0xfcc576,
-    depth: 0x773d91,
-    sky: 0x0d123f,
-    haze: 0xa7558d,
     wave: 0.52,
     line: '土星の内側を小さく回っていきます。',
   },
@@ -242,10 +171,6 @@ export const STAGES = [
     length: 600,
     width: 11,
     odds: 1500,
-    water: 0xc333ee,
-    depth: 0x1e0947,
-    sky: 0x070622,
-    haze: 0x582472,
     wave: 1.38,
     line: '光が追いつかず、写真判定は中止です。',
   },
@@ -255,10 +180,6 @@ export const STAGES = [
     length: 720,
     width: 18,
     odds: 2500,
-    water: 0x5adfff,
-    depth: 0x302284,
-    sky: 0x111249,
-    haze: 0xf7afff,
     wave: 0.88,
     line: 'まもなく多摩川に戻ってまいります。',
   },
@@ -281,14 +202,24 @@ export const ordinal = (place: Place) => place.index + place.lap * STAGES.length
 /** Two crests in the Pacific launch the boat. The same profile is used in the water vertex shader. */
 export const WAVE_TILES = [2, 7]
 export function crestDistance(p: Place) {
+  if (p.stage.id === 'falls') return FALLS.rapid - p.offset
   if (p.stage.id !== 'pacific') return 10000
   const tile = p.offset < 300 ? WAVE_TILES[0] : WAVE_TILES[1]
   return tile * 60 + 30 - p.offset
 }
 export function swellHeight(crest: number, z = 0, x = 0) {
-  const d = crest - z
+  const bend =
+    Math.sin(x * 0.153) * 1.15 +
+    Math.sin(x * 0.61) * 0.49 +
+    smooth((Math.abs(x) - 15) / 65) * 15 * Math.sin(x * 0.092)
+  const d = crest - z + bend
   if (d <= -9 || d >= 20) return 0
-  return (1.98 + 0.25 * Math.sin(x * 0.46)) * smooth((d + 9) / 9) * (1 - smooth(d / 20))
+  return (
+    (1.98 + 0.25 * Math.sin(x * 0.46)) *
+    (1 - smooth((Math.abs(x) - 22) / 67)) *
+    smooth((d + 9) / 9) *
+    (1 - smooth(d / 20))
+  )
 }
 export function current(stage: StageId, t: number) {
   if (stage === 'bermuda' || stage === 'hole') return 3.2 * Math.sin(t * 1.5)

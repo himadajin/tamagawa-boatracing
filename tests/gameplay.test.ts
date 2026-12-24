@@ -118,6 +118,27 @@ test('超高速で飛ばした艇はカメラ側に下がらず、自艇の前�
   assert.equal(r.flips, 1)
 })
 
+test('旋回中に横並びの大型船が連鎖しても、船底で進路を塞がない', () => {
+  for (const turn of [-0.36, 0, 0.36]) {
+    const r = trial(220)
+    r.boat.vx = turn * 29.6
+    r.boat.steer = turn
+    const ships = [
+      beforeContact(r, 'tanker', 0.16, 16.7),
+      beforeContact(r, 'bullion', 10.5, 16.7),
+      beforeContact(r, 'tanker', -9.91, 16.7),
+    ]
+    for (let i = 0; i < 14; i++) r.step(dt, turn)
+    assert.equal(r.tankers, 3)
+    assert.equal(r.chain, 2)
+    for (const ship of ships) {
+      assert(ship.flight > 0.2)
+      assert(Math.abs(ship.x - r.boat.x) > SHIPS.tanker.width + 1.1)
+      assert(ship.z > SHIPS.tanker.length)
+    }
+  }
+})
+
 test('大型船に弾かれると船体が重ならず、連鎖は実際に飛ばした船から次へ及ぶ', () => {
   const weak = trial()
   beforeContact(weak, 'tanker')
@@ -237,4 +258,31 @@ test('超光速で20水域を飛ばさず周回でき、オブジェクトを際
   assert(r.cash.isFinite() && r.distance.isFinite())
   assert(r.distance.gt(new D('1e10')))
   assert(r.elapsed > 140)
+})
+
+test('通過済みのゲートと桟橋が船尾に残っても報酬や判定を重複させない', () => {
+  const r = trial()
+  const gate = beforeContact(r, 'boost'),
+    ramp = beforeContact(r, 'ramp')
+  for (let i = 0; i < 10; i++) r.step(dt, 0)
+  assert(gate.passed && ramp.passed)
+  assert(r.course.entities.includes(gate) && r.course.entities.includes(ramp))
+  assert.equal(gate.gateFlex, undefined)
+  assert.equal(
+    r.events.filter((e) => e.type === 'earn' && (e.label === 'ブースト' || e.label === 'ジャンプ')).length,
+    2,
+  )
+  for (let i = 0; i < 120; i++) r.step(dt, 0)
+  assert(!r.course.entities.includes(gate) && !r.course.entities.includes(ramp))
+})
+
+test('支柱をかすめると接触した側だけ倒れ、ゲートの外では加速しない', () => {
+  for (const side of [-1, 1]) {
+    const r = trial()
+    const gate = beforeContact(r, 'boost', -side * 2.27, 2.72)
+    for (let i = 0; i < 16; i++) r.step(dt, 0)
+    assert.equal(gate.gateFlex, side)
+    assert(!gate.passed)
+    assert.equal(r.boat.boost, 0)
+  }
 })

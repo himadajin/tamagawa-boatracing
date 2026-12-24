@@ -2,7 +2,7 @@ import { MILESTONES, UPGRADES } from '../game/balance'
 import { D, distance, format, yen, price, threshold, tier, partName } from '../game/economy'
 import { STAGES } from '../game/stages'
 import type { Result } from '../game/race'
-import type { Save, Settings, newRecords } from '../game/save'
+import { titles, type Save, type Settings, type newRecords } from '../game/save'
 import { fit } from './figures'
 import { icon, coin } from './icons'
 import { control, garage, launch } from './title'
@@ -16,7 +16,7 @@ export function pauseScreen() {
   </div></section>`
 }
 function row(name: string, value: string, best = false, key = '') {
-  return `<div class="stat"><dt>${name}${best ? '<small>BEST!</small>' : ''}</dt><dd${key ? ' data-roll="' + key + '"' : ''}>${value}</dd></div>`
+  return `<div class="stat"><dt>${name}${best ? '<small>BEST</small>' : ''}</dt><dd${key ? ' data-roll="' + key + '"' : ''}>${value}</dd></div>`
 }
 const causes = { return: '自主帰還', fuel: '燃料切れ', broken: '船体大破', recovered: '前回の賞金' }
 type Records = ReturnType<typeof newRecords>
@@ -24,22 +24,29 @@ export function nextTarget(save: Save, tanker: boolean, r: Result) {
   const { motor, hull } = save.levels
   const next = threshold(tier(motor) + 1)
   const cash = new D(save.cash)
-  if (tanker && hull < 50) return '船体を強化して、タンカーに再挑戦！'
-  if (price('motor', motor, next - motor).lte(cash)) return partName('motor', next) + 'に進化できる！'
-  if (r.area === 0 && r.seconds < 30) return '緑の燃料缶を取って、多摩川へ！'
+  if (tanker && hull < 50) return '船体を強化して、タンカーに再挑戦'
+  if (price('motor', motor, next - motor).lte(cash)) return partName('motor', next) + 'に進化できる'
+  if (r.area === 0 && r.seconds < 30) return '緑の燃料缶を取って、多摩川へ'
   const { shockLevel, wakeLevel } = UPGRADES.hull
   if (hull < shockLevel && hull >= shockLevel - 6) return `船体Lv.${shockLevel}で衝撃波が出る！`
   if (hull >= wakeLevel - 20 && hull < wakeLevel) return `船体Lv.${wakeLevel}で航跡にも破壊力が！`
   if (save.bestArea + 1 < STAGES.length) return '次の水域　' + STAGES[save.bestArea + 1].name
   if (save.bestArea < STAGES.length) return '宇宙の果ての、さらに先へ。'
-  return '次は' + (Math.floor(save.bestArea / STAGES.length) + 2) + '周目の多摩川へ！'
+  return '次は' + (Math.floor(save.bestArea / STAGES.length) + 2) + '周目の多摩川へ'
 }
-export function resultScreen(r: Result, best: Records, target: string) {
-  return `<section class="screen shade"><div class="board result" data-action="skip">
+export function resultScreen(r: Result, best: Records, target: string, earnedTitle: string | null) {
+  const tenths = Math.floor(r.seconds * 10)
+  const two = (n: number) => String(n).padStart(2, '0')
+  const elapsed =
+    two(Math.floor(tenths / 600)) + ':' + two(Math.floor(tenths / 10) % 60) + '.' + (tenths % 10)
+  return `<section class="screen shade report">
+    <aside class="run-time"><span>走行時間</span><b>${elapsed}</b></aside>
+    <div class="board result" data-action="skip">
     <div class="board-head"><h1>レース結果</h1><div class="reason">${causes[r.reason]}</div>${control('home', 'タイトルに戻る', 'home')}</div>
     <div class="prize">
       <div>獲得賞金 ${best.cash ? '<span class="record">自己ベスト</span>' : ''}</div>
-      <div class="jackpot">${coin}<strong data-roll="cash">0</strong><small>円</small></div>
+      <div class="jackpot">${coin}<strong data-roll="cash">0</strong></div>
+      ${earnedTitle ? `<div class="earned-title">${icon('stripes')}<span>新しい称号</span><b>${earnedTitle}</b></div>` : ''}
     </div>
     <dl>
       ${row('最高速度', '0 km/h', best.speed, 'speed')}
@@ -51,6 +58,18 @@ export function resultScreen(r: Result, best: Records, target: string) {
     <div class="next-target">${icon('arrows')} ${target}</div>
     <div class="result-acts">${garage()}${launch('再出走')}</div>
   </div></section>`
+}
+// offsetTop/Left ignore the entrance animation. Recalculate once on
+// finishing or reflow, including changes in the safe area or award text.
+export function resultView(parent: HTMLElement) {
+  const card = parent.querySelector<HTMLElement>('.result')!
+  const mode = getComputedStyle(card).getPropertyValue('--finish-layout').trim()
+  if (mode === 'side') return { width: card.offsetLeft / parent.clientWidth, height: 1 }
+  if (mode === 'top') {
+    const room = card.offsetTop
+    card.parentElement!.classList.toggle('short', room < 195)
+    return { width: 1, height: Math.max(0.115, room / parent.clientHeight) }
+  }
 }
 export function rollResult(parent: HTMLElement, r: Result, start: number) {
   const nodes = Array.from(parent.querySelectorAll<HTMLElement>('[data-roll]'))
@@ -85,11 +104,41 @@ export function rollResult(parent: HTMLElement, r: Result, start: number) {
   }
 }
 
+function rankPanel(save: Save) {
+  const list = titles(save)
+  const earned = list.filter((row) => row.unlocked).length
+  return `<details class="rank">
+    <summary>
+      ${icon('stripes')}
+      <div><span>称号　${earned} / ${list.length}</span><strong>${save.title}</strong></div>
+      <div class="rank-list">一覧 ${icon('chevron')}</div>
+    </summary>
+    <ul>${list
+      .map((t) => {
+        let how: string
+        if ('speed' in t) how = '最高速度 ' + format(t.speed) + ' km/h'
+        else if ('fasterThan' in t) how = '光速を超える'
+        else if (!t.area) how = '最初の称号'
+        else
+          how =
+            t.area === STAGES.length
+              ? '2周目に突入'
+              : '水域 ' + String(t.area + 1).padStart(2, '0') + ' に到達'
+        return `<li class="${t.unlocked ? 'earned' : ''}">
+         <span>${t.unlocked ? icon('done') : '―'}</span>
+         <b>${t.unlocked ? t.name : '未獲得'}</b>
+         <span>${how}</span>
+       </li>`
+      })
+      .join('')}</ul>
+  </details>`
+}
+
 export function recordsScreen(save: Save) {
   const next = MILESTONES.find((m) => !save.milestones.includes(m[0]))
   return `<section class="screen shade"><div class="board records">
     <div class="board-head"><h1>${icon('trophy')} 戦績</h1>${control('back', '閉じる', 'close')}</div>
-    <div class="rank">${save.title}</div>
+    ${rankPanel(save)}
     <dl>
       ${row('出走回数', format(save.runs) + ' 回')}
       ${row('最高速度', format(save.bestSpeed) + ' km/h')}
@@ -102,8 +151,9 @@ export function recordsScreen(save: Save) {
       ${row('宇宙の周回数', format(save.laps) + ' 周')}
       ${next ? row('次の速度記録', format(next[0]) + ' km/h') : ''}
     </dl>
-    <h2>到達した水域　${Math.min(save.bestArea + 1, STAGES.length)} / ${STAGES.length}</h2>
-    <ol>${STAGES.map((s, i) => `<li class="${i <= save.bestArea ? 'open' : ''}">${i <= save.bestArea ? s.name : i === save.bestArea + 1 ? '次は ' + s.name : '？？？'}</li>`).join('')}</ol>
+    <h2>到達した水域 <span>${Math.min(save.bestArea + 1, STAGES.length)} / ${STAGES.length}</span></h2>
+    <ol>${STAGES.map((s, i) => `<li class="${i <= save.bestArea ? 'open' : ''}"><span>${String(i + 1).padStart(2, '0')}</span>${i <= save.bestArea ? s.name : i === save.bestArea + 1 ? s.name : '―'}</li>`).join('')}</ol>
+    <button class="race-btn launch" data-action="back"><span class="face"><b>タイトルに戻る</b></span></button>
   </div></section>`
 }
 function slider(key: string, label: string, value: number, muted: boolean) {
@@ -124,6 +174,7 @@ export function settingsScreen(s: Settings, paused: boolean, storage: boolean) {
       ${[
         ['auto', '自動'],
         ['high', '高画質'],
+        ['medium', '中画質'],
         ['low', '軽量'],
       ]
         .map(
@@ -148,6 +199,7 @@ export function settingsScreen(s: Settings, paused: boolean, storage: boolean) {
       <div class="data-actions"><button data-action="export">書き出す</button><button data-action="import">読み込む</button><input id="upload" type="file" accept=".json,application/json" hidden></div>
       <button class="reset" data-action="reset">データを初期化する</button>`
     }
+    <a class="credits" href="${import.meta.env.BASE_URL}licenses/environment.txt" target="_blank" rel="noopener">環境素材とライセンス ${icon('chevron')}</a>
     <button class="race-btn launch" data-action="back"><span class="face"><b>閉じる</b></span></button>
   </div></section>`
 }

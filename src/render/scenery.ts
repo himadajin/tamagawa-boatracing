@@ -1,203 +1,299 @@
 import * as T from 'three'
-import { bridge, TILE } from '../game/course'
-import { locate, LAP_LENGTH } from '../game/stages'
-import { randomStream } from '../game/math'
-import { Model, PI, disposeModel, group, sign } from './geometry'
-import { flag, lightTower, scoreboard, turnBuoy, venueStand } from './venue'
-import { crossing, airliner, house, oak, port, tower, venetian } from './architecture'
-import { landscape, celestial } from './landscape'
-import { SUITS } from './boat'
+import { Approach, distantLimit, definition } from './approach'
+import { TILE } from '../game/course'
+import { locate, LAP_LENGTH, type StageId, type Place } from '../game/stages'
+import { riverTile, railway } from './river'
+import { airportTile, haneda } from './airport'
+import { portTile, docklands } from './port'
+import { Region } from './region'
+import { shibaura, canalTile, rainbowBridge, harbourTile } from './tokyo'
+import { disposeModel } from './geometry'
+import { fuchuBlock, racecourse } from './venue'
+import { crossesSea, farSide, incomingReach } from './passage'
+import { grandCanal, rialtoQuarter } from './venice'
+import { canalBanks, qantara } from './suez'
+import { nileTile, giza } from './nile'
+import { floodForest, oxbow } from './amazon'
+import { niagara } from './niagara'
+import { packIce, polarSound } from './ice'
+import { bermuda } from './squall'
+import { geostationary, debris } from './orbitalDebris'
+import { fissure, lavaBanks } from './volcano'
+import { lostCoast } from './ancient'
+import { openPacific } from './pacific'
+import { foliageTime } from './site'
+import { fitShore } from './visibility'
+import { WesternRange } from './terrain'
 
-type Tile = { root: T.Group; train?: T.Group; plane?: T.Group; balloons?: T.Group }
-
-function makeTile(start: number): Tile {
-  const root = new T.Group(),
-    obj: Tile = { root }
-  const { stage, offset } = locate(start + 0.01),
-    k = stage.id,
-    n = Math.floor(offset / TILE)
-  const rand = randomStream(start + 724)
-  const isPool = k === 'pool',
-    quay = stage.width + 2.25
-  for (const side of [-1, 1]) {
-    const bank = group(root, [quay * side, 0, 0], [0, side === 1 ? 0 : PI, 0])
-    const m = new Model(),
-      lit = new Model()
-    if (isPool || ['airport', 'canal', 'bay', 'rainbow', 'venice'].includes(k)) {
-      m.box(0x647787, [16, 0.037, 0], [32.123, 0.971, 60])
-      m.box(0xe6e3d6, [0.119, 0.531, 0], [0.47, 0.13, 60])
-      for (let i = 0; i < 12; i++) m.box(0x3f4e59, [-0.123, 0.22, i * 5 - 28], [0.174, 0.605, 0.672])
-    }
-    if (isPool) {
-      if (side === 1 && n % 3 !== 2) {
-        venueStand(group(bank, [0.1, 0, 0]), 57, n, n % 3 === 0)
-      } else if ((side === -1 && n % 3 === 1) || side === 1) {
-        scoreboard(group(bank, [2, 0, 0]))
-        for (let i = 0; i < 2; i++) lightTower(m, [2, 0, i * 41 - 21], 1.036)
-      } else {
-        for (let i = 0; i < 11; i++) flag(m, 1.1, 0.4, i * 5.51 - 28, SUITS[i % 6], 2.55, 1.663)
-        if (n % 3 === 0) {
-          m.box(0xeff8f7, [3, 2.795, -3], [4.995, 5.472, 6.756])
-          m.box(0x084c79, [3, 4.246, -3], [5.186, 1.899, 6.884])
-          m.box(0xd9e2e4, [3, 5.573, -3], [6.494, 0.457, 7.959])
-          m.cylinder(0xef5227, [2, 6.162, -3], 0.348, 0.378, 0.834)
-          sign(bank, '多 摩 川', [0.44, 2.371, -3], [5.681, 1.582], [0, -PI / 2, 0], '#025591')
-        }
-        lightTower(m, [1.6, 0, 16], 1.04)
-      }
-      // The solid grandstand occupies the right bank. Only the far tree line is visible over it.
-      const trees = side === 1 && n % 3 !== 2 ? 5 : 12
-      for (let j = 0; j < trees; j++) {
-        const z = ((j + 0.5) * TILE) / trees - 30
-        oak(m, 11 + rand() * 4, 0.3, z, 1.26 + rand() * 0.8, rand)
-        if (trees > 5 && j % 3 === 0) house(m, 18, 0.5, z, rand)
-      }
-      for (let i = 0; i < 50; i++)
-        m.cylinder(
-          i % 10 < 5 ? 0xff5028 : 0xfdf3ca,
-          [-0.842, 0.058, i * 1.2 - 29.4],
-          0.096,
-          0.096,
-          1.069,
-          [PI / 2, 0, 0],
-          7,
-        )
-      for (let j = 0; j < 2; j++) turnBuoy(m, [-2.608, 0, j * 32 - 17.78], 1.089, false)
-    } else if (k === 'river') {
-      m.box(0x6bae49, [13, 0.056, 0], [26, 1.17, 60])
-      m.box(0x77bd4e, [11.499, 1.727, 0], [8.883, 1.188, 60], [0, 0, 0.305])
-      m.box(0xb8b5ae, [16, 3.216, 0], [2.12, 0.228, 60])
-      for (let i = 0; i < 9; i++) {
-        const z = i * 7.1 - 28
-        house(m, 21, 2.43, z, rand)
-        if (rand() > 0.26) oak(m, 12, 0.628, z, 0.957 + rand() * 0.753, rand)
-      }
-      if (n % 2 === 0) {
-        m.cylinder(0xcf9f64, [5, 0.659, -1], 4.46, 4.46, 0.047, [0, PI / 4, 0], 4)
-        for (let i = 0; i < 4; i++)
-          m.box(
-            0xfffff2,
-            [5 + Math.sin((i * PI) / 2) * 4.392, 0.694, -1 + Math.cos((i * PI) / 2) * 4.392],
-            [0.459, 0.053, 0.459],
-          )
-        for (let i = 0; i < 5; i++) {
-          const z = -12.31 + i * 1.68
-          m.cylinder(0x276456, [2.15, 2.3, z], 0.048, 0.052, 3.61)
-        }
-        for (let i = 0; i < 9; i++) m.box(0x327165, [2.15, 0.76 + i * 0.391, -8.95], [0.019, 0.036, 6.71])
-      } else for (let i = 0; i < 7; i++) oak(m, 2, 0.49, i * 8 - 24, 1.172 + rand() * 0.674, rand)
-    } else if (k === 'airport') {
-      m.box(0x65737b, [10, 0.53, 0], [20, 0.125, 60])
-      for (let i = 0; i < 12; i++) {
-        lit.box(0xffbd3d, [1, 0.775, i * 5 - 27], [0.211, 0.308, 0.382])
-        m.box(0xfffcde, [7, 0.619, i * 5 - 27], [0.357, 0.03, 2.835])
-      }
-      m.box(0xabc6cd, [22, 2.93, 0], [11.373, 5.381, 57])
-      m.box(0x476f91, [16.196, 3.128, 0], [0.189, 3.098, 56.117])
-      m.box(0xededdf, [21.496, 5.887, 0], [13.068, 0.383, 58.221])
-      if (n % 2 === (side === 1 ? 0 : 1)) {
-        m.cylinder(0xdcded9, [14, 6.7, -7], 1.6, 2.039, 13.068)
-        m.cylinder(0x424f63, [14, 14.28, -7], 3.52, 1.91, 3.633)
-        m.cylinder(0xd9e8ea, [14, 16.173, -7], 3.535, 3.649, 0.395)
-        m.cylinder(0xf0f6f3, [14, 17.493, -7], 0.077, 0.134, 3.427)
-        lit.orb(0xff3324, [14, 19.36, -7], [0.198, 0.246, 0.182])
-      }
-    } else if (k === 'bay') port(m, rand, n % 2 === (side > 0 ? 1 : 0))
-    else if (k === 'canal' || k === 'rainbow') {
-      const night = k === 'rainbow'
-      for (let i = 0; i < 5; i++) {
-        const z = i * 12 - 24
-        tower(m, lit, 9 + rand() * 8, z, 8 + rand() * 29, 7 + rand() * 4, rand, night)
-        tower(m, lit, 24 + rand() * 7, z, 22 + rand() * 34, 10.151, rand, night)
-        if (i % 2 === 0) oak(m, 1.26, 0.447, z, 0.775, rand)
-      }
-      if (night) lit.box(0x60deff, [0.437, 0.841, 0], [0.346, 0.262, 59.473])
-    } else if (k === 'venice') {
-      for (let i = 0; i < 7; i++) venetian(m, 4.485, i * 8.569 - 25.71, rand)
-      if (n % 3 === 1) {
-        m.box(0xb84b31, [11, 9, 0], [4.294, 18.828, 4.481])
-        m.box(0xffeed0, [11, 19.44, 0], [5.156, 2.412, 5.181])
-        m.cylinder(0x397362, [11, 23.408, 0], 0.08, 3.55, 6.044, [0, PI / 4, 0], 4)
-      }
-    } else landscape(m, lit, k, rand, n, side)
-    m.mesh(bank)
-    lit.mesh(bank, 'lit')
-  }
-  if (k === 'pool' && n === 0) {
-    const m = new Model()
-    for (const s of [-1, 1]) {
-      m.cylinder(0xe73019, [s * 11.135, 3.644, -7], 0.125, 0.206, 7.372)
-      for (let i = 0; i < 5; i++)
-        m.cylinder(0xf7f8f7, [s * 11.135, 0.62 + i * 1.393, -7], 0.212, 0.212, 0.724)
-      flag(m, s * 11.135, 7.069, -7, 0xff3b1e, 1.955, 1.14)
-    }
-    for (let i = 0; i < 46; i++)
-      m.box(i % 2 ? 0x17497b : 0xffffff, [i * 0.49 - 11.05, 0.076, -7], [0.49, 0.044, 0.34])
-    m.rod(0x646d75, [-11.118, 7.45, -7], [11.118, 7.45, -7], 0.037)
-    const c = [0xd31918, 0xf9e631, 0x1d9c50, 0x1289db, 0xfffaf9]
-    for (let i = 0; i < 22; i++) {
-      const x = i - 10.5
-      m.quad(
-        c[i % 5],
-        [x - 0.43, 7.45, -7],
-        [x + 0.43, 7.45, -7],
-        [x + 0.012, 6.792, -6.908],
-        [x - 0.012, 6.792, -6.908],
-      )
-    }
-    m.mesh(root)
-    sign(root, 'START', [0, 6.717, -6.811], [6.31, 1.439], [0, 0, 0], 'white', '#0952ad', true)
-  }
-  if (bridge(k, n)) obj.train = crossing(root, k)
-  if (k === 'airport' && n % 3 === 1) obj.plane = airliner(root)
-  if (['falls', 'bermuda', 'saturn', 'galaxy', 'edge', 'hole'].includes(k)) celestial(root, k, n)
-  return obj
+type Steps = Generator<void, void> | void
+type TileBuilder = (parent: T.Group, section: number) => Steps
+type LandmarkBuilder = (region: Region) => Steps
+const banks: Partial<Record<StageId, TileBuilder>> = {
+  pool: fuchuBlock,
+  river: riverTile,
+  airport: airportTile,
+  bay: portTile,
+  canal: canalTile,
+  rainbow: harbourTile,
+  venice: grandCanal,
+  suez: canalBanks,
+  nile: nileTile,
+  amazon: floodForest,
+  ice: packIce,
+  lava: lavaBanks,
+}
+const landmarks: Partial<Record<StageId, LandmarkBuilder>> = {
+  river: railway,
+  airport: haneda,
+  bay: docklands,
+  canal: shibaura,
+  rainbow: rainbowBridge,
+  pacific: openPacific,
+  venice: rialtoQuarter,
+  suez: qantara,
+  nile: giza,
+  amazon: oxbow,
+  falls: niagara,
+  ice: polarSound,
+  bermuda,
+  ancient: lostCoast,
+  lava: fissure,
+  galaxy: geostationary,
+  saturn: debris,
 }
 
-/** Four visible tiles plus one in reserve. No coordinate grows with kilometres on the odometer. */
+// A generator yields only at complete structural boundaries. Generator state
+// (including each modeller's private random stream) survives across frames.
+class Construction {
+  private steps?: Generator<void, void>
+  constructor(private begin: () => Steps) {}
+  advance(until: number) {
+    if (!this.steps) {
+      const steps = this.begin()
+      if (!steps) return true
+      this.steps = steps
+    }
+    while (true) {
+      if (this.steps.next().done) return true
+      if (performance.now() >= until) return false
+    }
+  }
+}
+
+interface Block {
+  root: T.Group
+  job?: Construction
+  detail: T.Object3D[]
+  longView: boolean
+  skyline: boolean
+}
+interface Landmark {
+  area: Place
+  region: Region
+  job?: Construction
+  uploads?: T.BufferGeometry[]
+}
+
+// The terrain and mist can share the same first visible frame after a sea
+// crossing. Stage the vertex attributes while they are still behind the fog.
+// Three prepares a mesh's geometry before testing material visibility, so this
+// never submits a draw or needs another framebuffer. Reuse the real buffers.
+const hidden = new T.MeshBasicMaterial({ visible: false })
+function upcomingBuffers(root: T.Group) {
+  const geometries = new Set<T.BufferGeometry>()
+  root.traverse((o) => {
+    if (o instanceof T.Mesh && o.geometry.attributes.position.count > 2048) geometries.add(o.geometry)
+  })
+  return [...geometries].sort((a, b) => a.attributes.position.count - b.attributes.position.count)
+}
+
+/** Stream metre-scaled shoreline sections independently of full-size landmarks.
+ * Work starts two tiles before the furthest draw distance. A direct jump to a
+ * stage (inspection or restore) builds the required set before showing it. */
 export class Scenery {
   root = new T.Group()
-  private active = new Map<number, Tile>()
+  private venue = racecourse()
+  private hills = new WesternRange()
+  readonly ready = this.hills.ready
+  private approach = new Approach()
+  private roofs = new Approach()
+  private anchors = new Map<number, Landmark>()
+  private active = new Map<number, Block>()
+  private staging = new T.Group()
   private cursor = -Infinity
-  /** Use idle title frames to prepare one starting tile at a time. */
+
+  constructor(private provision: (root: T.Group) => void) {
+    fitShore(this.venue.root)
+    this.root.add(this.venue.root, this.hills, this.staging)
+  }
+  home(low: boolean, time: number) {
+    this.staging.clear()
+    // Moor between the 45 m and 5 m range lines so the garage orbit
+    // remains clear of the pennants above the starter's approach.
+    const berth = 27.5
+    this.venue.tick(time - 10)
+    this.venue.root.visible = this.hills.visible = true
+    this.venue.root.position.z = berth
+    this.hills.track(berth, low)
+    for (const [index, block] of this.active) {
+      block.root.position.z = berth - index * TILE - 30
+      block.root.visible = index < 4 && !block.job
+    }
+  }
+  private reserve(at: number, id: StageId) {
+    if (this.anchors.has(at)) return
+    const build = landmarks[id]
+    if (!build) return
+    const region = new Region()
+    region.root.visible = false
+    this.root.add(region.root)
+    this.anchors.set(at, { area: locate(at), region, job: new Construction(() => build(region)) })
+  }
+  private prepareLandmarks(
+    flow: number,
+    p: Place,
+    t: number,
+    delta: number,
+    deadline: number,
+    transit: T.Vector4,
+  ) {
+    const start = Math.round(flow - p.offset),
+      end = start + p.stage.length
+    this.reserve(start, p.stage.id)
+    if (end - flow < 561) this.reserve(end, p.next.id)
+    // A 480 m canal leaves only 32 m between its entrance and the first
+    // visible portion of the next skyline. Start building in the previous
+    // waterway so that the 448 m reveal never forces a synchronous city build.
+    const beyond = end + p.next.length
+    const prefetch = !crossesSea(p) && beyond - flow < 610 && !crossesSea(locate(end))
+    if (prefetch) this.reserve(beyond, locate(beyond).stage.id)
+    const last = prefetch ? beyond : end
+    let incoming: T.Group | undefined
+    this.staging.clear()
+    for (const [at, site] of this.anchors) {
+      const { region, area } = site
+      if ((at < start && flow - at > area.stage.length + 223) || at > last) {
+        disposeModel(region.root)
+        this.anchors.delete(at)
+        continue
+      }
+      const distance = at - flow
+      if (site.job) {
+        const due = distance <= (crossesSea(p) ? 126 : distantLimit)
+        if (!due && performance.now() > deadline) continue
+        if (!site.job.advance(due ? Infinity : deadline)) continue
+        site.job = undefined
+        fitShore(region.root)
+        this.provision(region.root)
+        if (at >= end && !crossesSea(p)) this.approach.prepare(region.root, this.provision)
+        if (at === end && crossesSea(p)) site.uploads = upcomingBuffers(region.root)
+      }
+      if (area.stage.id === 'falls') region.root.position.y = delta
+      region.frame(t, -distance)
+      region.root.visible =
+        distance < distantLimit &&
+        (at < start ? !crossesSea(area) : !crossesSea(p) || at > start === farSide(p))
+      if (site.uploads) {
+        if (region.root.visible || !site.uploads.length) site.uploads = undefined
+        else if (distance < distantLimit && performance.now() < deadline) {
+          const buffer = new T.Mesh(site.uploads.pop()!, hidden)
+          buffer.layers.set(1)
+          buffer.frustumCulled = false
+          this.staging.add(buffer)
+        }
+      }
+      if (at === end && !crossesSea(p) && region.root.visible) incoming = region.root
+      if (region.through && region.root.visible) {
+        const { position, rotation } = region.through
+        transit.set(position.x, position.z - distance, Math.sin(rotation.y), Math.cos(rotation.y))
+      }
+    }
+    this.approach.update(incoming, definition(end - flow))
+  }
+
+  /** Idle title frames build the first visible shoreline. */
   prepareStart() {
+    this.approach.reset()
+    this.roofs.reset()
+    for (const { region } of this.anchors.values()) disposeModel(region.root)
+    this.anchors.clear()
     if (this.cursor >= 1) {
       for (const { root } of this.active.values()) disposeModel(root)
       this.active.clear()
-      this.cursor = -Infinity
     }
-    if (this.active.size >= 5) return
-    this.add(this.active.size)
+    this.cursor = -Infinity
+    if (this.active.size < 7) this.add(this.active.size)
+    const deadline = performance.now() + 5
+    for (const block of this.active.values()) {
+      if (!block.job) continue
+      this.progress(block, deadline)
+      break
+    }
   }
   private add(index: number) {
-    const obj = makeTile((index * TILE) % LAP_LENGTH)
-    this.active.set(index, obj)
-    this.root.add(obj.root)
+    const root = new T.Group()
+    const { stage, offset } = locate(index * TILE + 0.01)
+    const build = banks[stage.id]
+    const job = build ? new Construction(() => build(root, Math.floor(offset / TILE))) : undefined
+    const skyline = ['canal', 'bay', 'rainbow', 'venice'].includes(stage.id)
+    this.active.set(index, {
+      root,
+      job,
+      detail: [],
+      skyline,
+      longView: stage.id === 'pool' && Math.floor(offset / TILE) === 4,
+    })
+    root.visible = false
+    this.root.add(root)
   }
-  update(flow: number, elapsed: number, low = false) {
+  private progress(block: Block, until: number) {
+    if (!block.job?.advance(until)) return
+    block.job = undefined
+    fitShore(block.root)
+    this.provision(block.root)
+    if (block.skyline) this.roofs.prepare(block.root, this.provision)
+    block.root.traverse((o) => {
+      if (o.userData.range) block.detail.push(o)
+    })
+  }
+  update(flow: number, p: Place, elapsed: number, low: boolean, delta: number, transit: T.Vector4) {
+    const deadline = performance.now() + 3.1
+    foliageTime.value = elapsed
+    const horizon = flow - p.offset + p.stage.length + incomingReach(p)
+    const lap = flow % LAP_LENGTH
+    const home = lap > LAP_LENGTH - 390 ? lap - LAP_LENGTH : lap
+    this.venue.tick(elapsed)
+    this.venue.root.position.z = home
+    this.venue.root.visible = home < 288 && (home >= 0 || farSide(p))
+    this.hills.visible = home < 1184 && (home >= 0 || farSide(p))
+    this.hills.track(home, low)
     const current = Math.floor(flow / TILE)
     if (this.cursor !== current) {
       this.cursor = current
-      for (const [index, object] of this.active) {
-        if (index < current - 1 || index > current + 4) {
-          disposeModel(object.root)
+      for (const [index, { root }] of this.active) {
+        if (index < current - 1 || index > current + 7) {
+          disposeModel(root)
           this.active.delete(index)
         }
       }
-      for (let n = Math.max(0, current - 1); n <= current + 4; n++) {
-        if (!this.active.has(n)) this.add(n)
+      for (let i = Math.max(0, current - 1); i <= current + 7; i++) {
+        if (!this.active.has(i)) this.add(i)
       }
     }
-    for (const [index, tile] of this.active) {
+    const near = low ? 190 : 348
+    let emerging: T.Group | undefined
+    for (const [index, block] of this.active) {
+      const tile = block.root
       const z = flow - index * TILE - TILE * 0.5
-      tile.root.position.z = z
-      tile.root.visible = z < 49 && z > -(low ? 151 : 206)
-      if (tile.train) tile.train.position.x = Math.sin(elapsed * 0.49) * 19.45
-      if (tile.plane) {
-        const x = -z * 0.45 - 4.8
-        tile.plane.position.set(x, 10.31 + 0.009 * x, 0)
-        tile.plane.rotation.z = -0.085
-      }
+      const visible = index * TILE < horizon - 0.01 && z < 49 && z > -(block.longView ? 348 : near)
+      if (block.job && (visible || performance.now() < deadline))
+        this.progress(block, visible ? Infinity : deadline)
+      tile.position.z = z
+      tile.visible = visible && !block.job
+      if (tile.visible && block.skyline && z < TILE - near) emerging = tile
+      if (tile.visible) for (const o of block.detail) o.visible = -z < o.userData.range * (low ? 0.51 : 1)
     }
+    this.roofs.update(emerging, emerging ? definition(-emerging.position.z, near, TILE) : 0)
+    this.prepareLandmarks(flow, p, elapsed, delta, deadline, transit)
   }
 }

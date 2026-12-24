@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { D } from '../src/game/economy'
 import { Race, type Result } from '../src/game/race'
-import { freshSave, parseSave, settle, newRecords } from '../src/game/save'
+import { freshSave, parseSave, settle, newRecords, titles } from '../src/game/save'
 import { RACE } from '../src/game/balance'
 
 const results: Result = {
@@ -103,4 +103,24 @@ test('読み込む設定を検証し、自由入力を画面に差し込まな�
   assert.equal(data.settings.effects, 0)
   assert.equal(data.settings.music, save.settings.music)
   assert.equal(data.settings.commentary, true)
+})
+
+test('称号一覧は到達水域と最高速の両方を反映し、表示中の称号は従来の優先順を保つ', () => {
+  const cases: [number, string, string, number][] = [
+    [0, '0', '新人選手', 1],
+    [3, '100', '東京湾の支配者', 3],
+    [6, '1225', '音速の競艇選手', 5],
+    [6, '40000', '地球最速の選手', 6],
+    [13, '40000', '七つの海の覇者', 7],
+    [16, '1079252849', '銀河級競艇選手', 8],
+    [16, '1079252849.01', '時空を超えし者', 9],
+    [20, '1e23', '多摩川の神', 10],
+  ]
+  for (const [bestArea, bestSpeed, name, count] of cases) {
+    const save = parseSave(JSON.stringify({ ...freshSave(), bestArea, bestSpeed }))
+    const earned = titles(save).filter((t) => t.unlocked)
+    assert.equal(save.title, name)
+    assert.equal(earned.length, count)
+    assert.equal(earned.at(-1)?.name, name)
+  }
 })

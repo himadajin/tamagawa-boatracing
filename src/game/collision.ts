@@ -1,7 +1,7 @@
-import { isBoat, isObstacle, isTanker, SHIPS, type Entity, type Obstacle } from './course'
+import { GATE_OFFSET, isBoat, isObstacle, isTanker, SHIPS, type Entity, type Obstacle } from './course'
 import type { Boat } from './boat'
 import type { Stats } from './economy'
-import { clamp, mix } from './math'
+import { clamp, mix, smooth } from './math'
 
 // Intersection of a swept point with an expanded box. X and Z must overlap at the SAME time.
 export function swept(x1: number, z1: number, x2: number, z2: number, rx: number, rz: number) {
@@ -61,9 +61,16 @@ export function updateEntity(e: Entity, dt: number, travel: number, width: numbe
   e.z -= travel
   if (e.flight) {
     e.flight += dt
-    e.x += e.vx * dt
+    const big = isTanker(e.kind)
+    if (big) {
+      // Initial sideways impulse is strongly damped by broadside drag.
+      // Integrate analytically so cargo, chain hits and the visible hull agree.
+      const air = e.flight - 0.001
+      const slide = SHIPS.tanker.width * 1.34 * (1 - Math.exp(-6.75 * air))
+      e.x = e.x0 + e.vx * air + Math.sign(e.vx) * slide
+    } else e.x += e.vx * dt
     e.z += e.flySpeed * dt
-    e.y = Math.max(0, e.flight * (12.3 - e.flight * 9.8)) * (isTanker(e.kind) ? 1.44 : 1)
+    e.y = Math.max(0, e.flight * (12.3 - e.flight * 9.8)) * (big ? 1.44 : 1)
   } else if (isObstacle(e.kind)) {
     e.z += e.velocity * dt
     if (e.velocity > 0) {
@@ -98,4 +105,16 @@ export function chainContact(from: Entity, other: Entity) {
     a.width + b.width + 0.42,
     a.length + b.length + 0.32,
   )
+}
+
+// A flexible post yields independently of the pickup radius. It remains
+// bowed in the wake for the short interval it is between the lens and hull.
+export function deflectMarker(e: Entity, boat: Boat) {
+  if (e.z > 2.72 || e.z < -4.7 || boat.height > 2.47) return
+  const offset = boat.x - e.x
+  const side = Math.sign(offset)
+  const edge = Math.abs(Math.abs(offset) - GATE_OFFSET)
+  if (edge >= 1.16) return
+  const flex = (1 - smooth((edge - 0.68) / 0.48)) * smooth((2.72 - e.z) / 1.97)
+  if (flex > Math.abs(e.gateFlex ?? 0)) e.gateFlex = flex * side
 }

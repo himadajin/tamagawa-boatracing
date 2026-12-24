@@ -28,7 +28,7 @@ export class Input {
     // Touch activation can be granted at release rather than at contact.
     window.addEventListener('pointerup', unlock, { capture: true })
     canvas.addEventListener('pointerdown', (e) => {
-      if (this.pointer !== -1 || e.button !== 0 || !['race', 'garage'].includes(mode())) return
+      if (this.pointer !== -1 || e.button !== 0 || !['race', 'garage', 'inspect'].includes(mode())) return
       this.pointer = e.pointerId
       this.prev = this.anchor = e.clientX
       this.touch = 0
@@ -41,7 +41,7 @@ export class Input {
         const delta = e.clientX - this.anchor
         this.touch = clamp(delta / range, -1, 1)
         if (Math.abs(delta) > range) this.anchor = e.clientX - this.touch * range
-      } else if (mode() === 'garage') rotate(e.clientX - this.prev)
+      } else if (mode() === 'garage' || mode() === 'inspect') rotate(e.clientX - this.prev)
       this.prev = e.clientX
     })
     const release = (e: PointerEvent) => {
@@ -59,6 +59,11 @@ export class Input {
       if (!e.repeat && (e.code === 'Escape' || (e.code === 'KeyP' && ['race', 'pause'].includes(mode())))) {
         e.preventDefault()
         pause()
+        return
+      }
+      if ((mode() === 'garage' || mode() === 'inspect') && ['ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        e.preventDefault()
+        rotate(e.code === 'ArrowLeft' ? -26 : 26)
         return
       }
       if (mode() !== 'race') return
