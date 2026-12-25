@@ -38,7 +38,6 @@ vec2 intercept(vec3 origin,vec3 d){
  return vec2(t-sqrt(max(.0,k)/a),k);
 }
 vec3 ringSystem(vec3 d,vec3 background,float pixel){
- if(dot(saturn.xyz,d)<.962)return background;
  vec3 eye=-saturn.xyz/saturn.w;
  float px=pixel/saturn.w;
  vec2 planet=intercept(eye,d);
@@ -100,6 +99,13 @@ vec3 ringSystem(vec3 d,vec3 background,float pixel){
  if(plane>0.&&radius<2.43&&radius>1.16&&(planet.y<.0||plane<hit)){
     float k=radius*60268.;
     float tau=opticalDepth(k,thickness);
+    // Density waves and ringlets below the resolution of the occultation.
+    // Each scale fades out before it becomes narrower than a pixel.
+    float wide=noise(vec2(k/5200.,.31))-.5;
+    float middle=(noise(vec2(k/1130.,.57))-.5)*(1.-smoothstep(60.,240.,thickness));
+    float narrow=(noise(vec2(k/270.,.83))-.5)*(1.-smoothstep(26.,64.,thickness));
+    float ringlets=1.4*wide+1.2*middle+.7*narrow;
+    tau*=clamp(1.+1.7*ringlets,.12,2.3);
     float opacity=1.-exp(-tau/abs(den));
     vec2 h=intercept(ice,solar);
     float shadow=h.x>.0?smoothstep(-.033,.033,h.y):0.;
@@ -113,8 +119,18 @@ vec3 ringSystem(vec3 d,vec3 background,float pixel){
     vec3 stone=mix(vec3(.644,.543,.439),vec3(.963,.919,.85),1.-exp(-2.*tau));
     float warm=1.-smoothstep(.29,.9,tau);
     stone*=mix(vec3(1.),vec3(1.03,.971,.916),warm);
+    stone*=mix(vec3(.74,.6,.47),vec3(1.1,1.06,1.),clamp(.55+1.6*ringlets,0.,1.))*(1.+.9*ringlets);
     float sideLight=.026/(radius*radius);
     float light=albedo*(sideLight+.759*phase*(1.-shadow*.983));
+    // Self-gravity gathers the ice into trailing wakes. They pass right under
+    // the boat, on a scale of metres instead of kilometres.
+    float range=9./mu;
+    vec2 ground=vec2(boatX,-flow)+d.xz*range;
+    vec2 trail=mat2(.94,.342,-.342,.94)*ground;
+    float wakes=noise(trail*vec2(.0061,.021)+.05*noise(ground*.011));
+    float clumps=noise(trail*vec2(.031,.083)+.11*wakes);
+    float relief=(.63*wakes+.37*clumps-.5)*exp(-range*.0052);
+    light*=clamp(1.+1.3*relief,.4,1.7)*1.35;
     result=mix(result,stone*light,opacity);
  }
  return result;

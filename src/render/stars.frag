@@ -64,22 +64,33 @@ vec3 starfield(vec3 d,float pixel){
  // Lay the faint dust and field stars in the same equatorial frame. During
  // the crossing, blend radiance instead of swinging the camera through space.
  float latitude=dot(nearSky,galaxyPole);
- vec2 v=vec2(dot(d,vec3(.783,.61,.0)),latitude);
- vec2 p=v*vec2(.952,1.97)+vec2(.37,.22);
- p+=(texture2D(ripple,v*.59+.117).bb-.5)*.128;
- float knots=noise(p*12.43+noise(p*2.11)*.33);
- float tide=gas(p*.56);
- float filaments=gas(p*2.1+.166*tide);
- float cloud=gas(p*4.91+.195*filaments);
- float lane=v.y+(tide-.5)*.092+(filaments-.5)*.051;
- float glow=exp(-abs(lane)*12.53)*(.21+filaments*1.14);
- float dust=exp(-abs(lane+.012+(cloud-.5)*.029)*64.)*smoothstep(.215,.66,cloud);
- float album=(.241+tide)*(.21+filaments*.66+cloud*.49);
- vec3 veil=mix(vec3(.021,.033,.047),vec3(.109,.088,.071),smoothstep(.25,.91,album));
- vec3 nebula=veil*glow*album*(1.-.91*dust)+vec3(.003,.004,.009)*cloud;
- nebula*=.727+.51*knots+.12*noise(p*53.);
- float dark=1.-.959*visits.w;
- vec3 background=vec3(.00037,.00063,.00134)+nebula*dark;
+ vec3 along=normalize(cross(galaxyPole,vec3(.267,.535,.802)));
+ vec2 v=vec2(atan(dot(nearSky,cross(galaxyPole,along)),dot(nearSky,along)),latitude);
+ // Unresolved starlight, in front of it the great rift of cold dust, and
+ // the red glow of ionised hydrogen along the edges of the dark clouds.
+ vec2 warp=vec2(noise(v*.53+.13),noise(v*.53+.61))-.5;
+ vec2 p=v+.05*warp;
+ float broad=noise(p*.61+.29);
+ float billow=noise(p*1.57+.17);
+ float wisps=noise(mat2(.8,.6,-.6,.8)*p*3.7+.02*billow);
+ float fine=economy?.5:noise(mat2(.36,.93,-.93,.36)*p*11.3+.02*wisps);
+ float lane=v.y+.1*(broad-.5);
+ float disc=exp(-lane*lane*46.);
+ float halo=exp(-abs(lane)*5.2);
+ float bulge=exp(-dot(v,v)*5.5);
+ float glow=min(1.,disc*(.45+.55*exp(-v.x*v.x*.6))+.6*bulge);
+ float cloud=.44*billow+.36*wisps+.2*fine;
+ float dust=smoothstep(.43,.74,cloud+.16*exp(-pow(max(0.,abs(lane*13.+1.7*(broad-.5))),2.))-.03);
+ dust*=.93*smoothstep(.05,.5,disc);
+ vec3 starlight=mix(vec3(.13,.158,.215),vec3(.4,.35,.29),clamp(disc*.45+bulge*1.1,0.,1.));
+ vec3 nebula=starlight*glow*(.62+1.3*fine*wisps+.6*(1.-cloud));
+ nebula+=vec3(.006,.009,.017)*halo*(.35+billow);
+ // Dust takes the blue light first.
+ nebula*=mix(vec3(1.),vec3(.12,.125,.14),dust);
+ float ion=smoothstep(.72,.83,noise(p*5.1+.47))*disc;
+ nebula+=vec3(.03,.007,.012)*ion*(.3+wisps)*(1.-.7*dust);
+ float dark=1.-.93*visits.w;
+ vec3 background=vec3(.00027,.00046,.00098)+nebula*.8*dark;
  vec3 observed=vec3(0.);
  if(visits.w<1.)observed+=(1.-visits.w)*resolvedStars(nearSky,pixel);
  if(visits.w>0.)observed+=visits.w*resolvedStars(remote,pixel);
@@ -88,7 +99,7 @@ vec3 starfield(vec3 d,float pixel){
  vec3 points=stars(coord,87.,pixel,.868)*(catalog>0.?.31:1.);
  if(!economy)points+=stars(coord,231.,pixel,.966-.119*glow)*(.045+.169*glow);
  if(!economy)points+=stars(coord,419.,pixel,.771)*(.041+.083*glow);
- return background+observed+points*(.87-.41*dust)*(.78+glow*dark*1.04);
+ return background+observed+points*(.9-.78*dust)*(.62+glow*dark*4.6);
 }
 
 vec3 andromeda(vec3 d){

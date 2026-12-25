@@ -26,7 +26,7 @@ import {
 } from './course'
 import { capabilities, D, type Stats } from './economy'
 import { clamp } from './math'
-import { locate, ordinal, type Place } from './stages'
+import { afloat, locate, ordinal, type Place } from './stages'
 
 export type Finish = 'fuel' | 'return' | 'recovered'
 export type Cue =
@@ -93,13 +93,21 @@ export class Race {
   constructor(
     readonly levels: Levels,
     seed = 42,
+    /** Only used to inspect a later waterway directly. */
+    start = 0,
   ) {
     this.stats = capabilities(levels)
     this.pace = this.stats.cruise
     this.sight = clamp(this.pace * RACE.sightSeconds, RACE.sight, RACE.maxSight)
     this.course = new Course(seed)
-    this.course.fill(0, this.sight)
-    this.message('多摩川ボートレース場', this.place.stage.line, 2)
+    this.flow = start
+    this.place = locate(start)
+    this.course.fill(start, this.sight)
+    if (start) {
+      const { entities } = this.course
+      entities.splice(0, entities.length, ...entities.filter((e) => e.z > 40))
+    }
+    this.message(this.place.stage.name, this.place.stage.line, 2)
   }
 
   /** Current speed in km/h, exactly as shown on the speedometer. */
@@ -111,6 +119,10 @@ export class Race {
   }
   get ready() {
     return this.charge >= 1
+  }
+  /** 1 on water, 0 in space. */
+  get afloat() {
+    return afloat(this.flow)
   }
   get drifting() {
     return this.fuel <= 0
@@ -473,7 +485,7 @@ export class Race {
     const stage = this.place.stage
     const loop = this.place.index === 0
     this.stageIncome = new D(stage.odds).mul(D.pow(ECONOMY.lapFactor, this.place.lap))
-    this.earn(loop ? loot.lap : loot.stage, loop ? '周回達成' : '水域到達', true)
+    this.earn(loop ? loot.lap : loot.stage, loop ? '周回達成' : this.afloat ? '水域到達' : '宙域到達', true)
     this.message(
       loop ? this.place.lap + 1 + '周目　多摩川ボートレース場' : stage.name,
       loop ? 'おかえりなさい。次の周回です。' : stage.line,
@@ -527,7 +539,7 @@ export class Race {
     this.consume(dt, gas)
     if (motion.landed) {
       this.burst('foam', b.x, 0, 46)
-      this.cue('splash')
+      this.cue(this.afloat ? 'splash' : 'bump')
       this.events.push({ type: 'bump', strength: 0.36 })
       const impact = (COLLISION.splash * this.stats.strength * b.speed) / COLLISION.reference
       this.shockwave(b.x, 1, COLLISION.landing, impact, 1)

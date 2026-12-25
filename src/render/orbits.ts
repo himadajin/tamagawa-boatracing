@@ -1,16 +1,16 @@
 import { equatorial, galacticPole } from './catalog'
 import { Vector3, Vector4, MathUtils } from 'three'
-import { smooth } from '../game/math'
+import { clamp, smooth } from '../game/math'
 import type { Place } from '../game/stages'
 
 // Project exact directions from the indicated observing stations. The playable
 // route is local, in metres. Planetary intercepts use their own double precision
 // kilometre coordinates and never enter the near-field frustum.
-export const EARTH = { radius: 6371, atmosphere: 100, altitude: 40_500, cloudHeight: 9 }
+export const EARTH = { radius: 6371, atmosphere: 100, altitude: 12_000, cloudHeight: 9 }
 export const SATURN = {
   radius: 60_268,
   polarRadius: 54_364,
-  distance: 824_000,
+  distance: 132_600,
   inner: 74_658,
   outer: 136_775,
   fringes: 140_180,
@@ -37,12 +37,14 @@ function object(center: Vector3, radius: number, distance: number) {
   return { value: new Vector4(center.x, center.y, center.z, radius / distance) }
 }
 
-const earth = sight(-1.45, 9.32),
+// Low enough for the planet to fill the view below the course. Its limb runs just under the horizon.
+const earth = sight(-5, -23.2),
   earthRange = EARTH.radius + EARTH.altitude
 const lunar = sight(9.27, 11.83)
 const axial = earthRange * earth.dot(lunar)
 const lunarRange = axial + Math.sqrt(MOON.orbit ** 2 - earthRange ** 2 + axial ** 2)
-const giant = sight(0.33, 8.59)
+// Skim the A ring three degrees above its plane, which coincides with the plane of the course.
+const giant = sight(21, -3)
 const black = sight(0.141, 8.3)
 const m31 = sight(-2.64, 9.33)
 export const deneb = sight(7.32, 17.81)
@@ -54,11 +56,12 @@ export const station = {
   galaxyPole: { value: galacticPole },
   earth: object(earth, EARTH.radius, earthRange),
   northPole: { value: axis(earth, 18, -19) },
+  meridian: { value: earth.clone() },
   air: { value: EARTH.atmosphere / EARTH.radius },
   weatherDeck: { value: EARTH.cloudHeight / EARTH.radius },
   moon: object(lunar, MOON.radius, lunarRange),
   saturn: object(giant, SATURN.radius, SATURN.distance),
-  saturnPole: { value: axis(giant, 21.2, -23.6) },
+  saturnPole: { value: axis(giant, 3, 0) },
   polarRatio: { value: SATURN.polarRadius / SATURN.radius },
   galactic: { value: m31 },
   spiral: {
@@ -71,6 +74,35 @@ export const station = {
   },
   abyss: { value: black },
   discPole: { value: axis(black, 13.8, -9.7) },
+}
+
+// In units of each planet's radius: where it stands during its stage, and how
+// far the boat travels past it on the way out.
+const berths = {
+  earth: { at: earth.clone().multiplyScalar(earthRange / EARTH.radius), past: new Vector3(0.2, 1.5, -2.9) },
+  saturn: {
+    at: giant.clone().multiplyScalar(SATURN.distance / SATURN.radius),
+    past: new Vector3(-1.3, 1.2, -1.9),
+  },
+}
+const place = new Vector3()
+function moor(target: Vector4, berth: (typeof berths)['earth'], away: number, short: number) {
+  place
+    .copy(berth.at)
+    .multiplyScalar(1 + 2.6 * short)
+    .addScaledVector(berth.past, -away)
+  const distance = place.length()
+  target.set(place.x / distance, place.y / distance, place.z / distance, 1 / distance)
+}
+/** Fly over the earth, then on towards Saturn and past it. A planet this large
+ * cannot simply dissolve into the stars at the end of its stage. */
+export function voyage(p: Place) {
+  const left = p.stage.length - p.offset
+  const leave = clamp((260 - left) / 205) ** 2
+  const is = (id: string) => Number(p.stage.id === id)
+  moor(station.earth.value, berths.earth, is('galaxy') * leave, 0)
+  const near = is('galaxy') ? clamp((50 - left) / 250) : is('saturn') ? clamp((50 + p.offset) / 250) : 1
+  moor(station.saturn.value, berths.saturn, is('saturn') * leave, (1 - near) ** 2)
 }
 
 export function visibility(p: Place, id: string) {

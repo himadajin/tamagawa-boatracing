@@ -7,6 +7,9 @@ import { crestDistance, locate, swellHeight } from '../game/stages'
 import { coarseView, PLAYER, PROXY } from './visibility'
 import { buildPlayer, rivalGeometry } from './boat'
 import { ChaseCam, type Detail, views } from './camera'
+import { AsteroidField } from './asteroids'
+import { Exhaust } from './exhaust'
+import { Stardust } from './stardust'
 import { Spindrift } from './spindrift'
 import { disposeModel } from './geometry'
 import { Traffic } from './objects'
@@ -51,6 +54,9 @@ export class GameRenderer {
   private traffic = new Traffic((mesh) => this.shaders.push(mesh))
   private effects = new Spray()
   private spray = new Spindrift()
+  private rocks = new AsteroidField()
+  private jets = new Exhaust()
+  private dust = new Stardust()
   private budget = new FrameBudget()
   private low = false
   private phase = 0
@@ -92,6 +98,8 @@ export class GameRenderer {
       this.traffic.prepareFleet(Object.values(levels).every((level) => level < 10) ? this.hero : undefined)
     this.prepareHero()
     this.scene.add(this.course.root, this.traffic.root, this.effects.root, this.spray.points)
+    this.scene.add(this.rocks.root, this.jets.mesh, this.dust.root)
+    this.shaders.push(this.rocks.meshes[0], this.jets.mesh, ...this.dust.meshes)
     this.view.camera.layers.enable(1)
     this.view.camera.layers.enable(PLAYER)
     this.resize()
@@ -219,10 +227,10 @@ export class GameRenderer {
       // phase so acceleration never changes the previous blade angle.
       prop.rotation.z = (prop.rotation.z + dt * (13 + speed * 276)) % (2 * Math.PI)
       leg.rotation.y = approach(leg.rotation.y, -0.156 * b.steer, 17, dt)
-      const bob = clamp(run.place.stage.wave * 0.59 + 0.14) * speed
       const crest = crestDistance(run.place)
       const ocean = swellHeight(crest, 0, b.x)
       const sea = this.world.field
+      const bob = clamp(run.place.stage.wave * 0.59 + 0.14) * speed * sea.afloat(0)
       this.course.update(run.flow, run.place, clock, this.low, sea.drop.lower, sea.transit)
       const water = sea.height(b.x, 0, true) - sea.drop.water(0)
       const heel = sea.height(b.x + 0.58, 0, true) - sea.height(b.x - 0.58, 0, true)
@@ -254,13 +262,36 @@ export class GameRenderer {
       this.traffic.update(run, this.low, sea, this.view.camera, this.renderer.domElement.height, reduced)
       for (const e of run.events) {
         if (e.type === 'burst')
-          this.effects.burst(e.effect, e.x, e.z, e.y, this.low ? Math.ceil(e.count * 0.65) : e.count)
+          this.effects.burst(
+            e.effect,
+            e.x,
+            e.z,
+            e.y,
+            this.low ? Math.ceil(e.count * 0.65) : e.count,
+            sea.afloat(e.z) < 0.5,
+          )
       }
 
       this.effects.update(dt, run, this.world.sunlight, this.world.intensity)
     }
     this.hero.pose(run?.boat.steer ?? 0, run?.boat.throttle ?? 0)
     this.spray.points.visible = !!run
+    if (!run) this.rocks.root.visible = this.jets.mesh.visible = this.dust.root.visible = false
+    else {
+      const { width, height } = this.renderer.domElement
+      this.rocks.update(run, this.view.camera, height, this.low, this.world.field)
+      this.jets.update(run, this.world.field)
+      this.dust.update(
+        run,
+        this.view.camera,
+        width,
+        height,
+        this.low,
+        this.world.field,
+        this.world.sunlight,
+        this.world.sunDirection,
+      )
+    }
     if (run)
       this.spray.update(
         run,

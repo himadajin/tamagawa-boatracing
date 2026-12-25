@@ -113,8 +113,8 @@ export class Plume {
   }
   update(field: WakeField, focal: number, color: T.Color, heat: number, low: boolean) {
     const { jets, origins, count } = field.impacts
-    this.points.visible = count > 0
-    if (!count) return
+    this.points.visible = count > 0 && field.afloat(0) > 0.5
+    if (!this.points.visible) return
     for (let i = 0; i < count; i++) {
       const j = jets[i]
       origins[i].z = field.height(j.x, j.y)

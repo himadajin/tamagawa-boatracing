@@ -534,6 +534,22 @@ test('通り過ぎただけでは賞金も燃料も増えない', () => {
   assert(r.fuel < FUEL.tank)
 })
 
+test('宇宙に水面がなくても、操作と加速は水上と変わらない', () => {
+  const start = (index: number) => STAGES.slice(0, index).reduce((sum, s) => sum + s.length, 0) + 60
+  const levels = { motor: 20, rudder: 20, hull: 20 }
+  // Compare waterways that have no current of their own.
+  const drive = (index: number) => {
+    const r = new Race(levels, 5, start(index))
+    assert.equal(r.place.index, index)
+    r.course.fill = () => {}
+    r.course.entities.length = 0
+    for (let i = 0; i < 150; i++) r.step(dt, i < 90 ? 0 : 0.6, i < 120)
+    return [r.boat.x, r.boat.vx, r.boat.throttle]
+  }
+  assert.deepEqual(drive(19), drive(17))
+  assert.deepEqual(drive(17), drive(9))
+})
+
 test('終了時は賞金を減らさず、終了後に再び処理しない', () => {
   for (const reason of ['fuel', 'return'] as const) {
     const r = trial()

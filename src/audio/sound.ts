@@ -35,6 +35,8 @@ export class Sound {
   private phase: 'menu' | 'race' | 'pause' = 'menu'
   private suspended = false
   private active = false
+  /** In space, the splash in the recorded collisions is filtered out. */
+  private muffled = false
   constructor(settings: Settings) {
     this.settings = settings
     // On a cold device opening the sound driver can take several frames. Do it while
@@ -135,6 +137,7 @@ export class Sound {
   }
   screen(phase: 'menu' | 'race' | 'pause') {
     this.phase = phase
+    if (phase === 'menu') this.muffled = false
     this.apply()
   }
   visibility(hidden: boolean) {
@@ -189,7 +192,12 @@ export class Sound {
     gain.gain.setValueAtTime(volume, now + (length / rate) * 0.74)
     gain.gain.linearRampToValueAtTime(0, now + length / rate)
     gain.connect(this.effects)
-    source.connect(gain)
+    if (this.muffled && bank === 'water') {
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'lowpass'
+      filter.frequency.value = 520
+      source.connect(filter).connect(gain)
+    } else source.connect(gain)
     source.start(now, offset, length)
   }
   update(r: Race) {
@@ -211,8 +219,11 @@ export class Sound {
     this.smooth(this.water?.playbackRate, 0.74 + throttle * 0.36)
     this.smooth(
       this.hiss?.gain,
-      r.boat.air ? 0.071 : clamp(throttle * 1.6) * (1.06 + 0.51 * Math.abs(r.boat.steer) + r.power * 0.44),
+      r.boat.air
+        ? 0.071
+        : clamp(throttle * 1.6) * (1.06 + 0.51 * Math.abs(r.boat.steer) + r.power * 0.44) * r.afloat,
     )
+    this.muffled = r.afloat < 0.5
     for (const e of r.events) if (e.type === 'sound') this.play(e.cue)
   }
 }

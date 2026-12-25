@@ -2,7 +2,7 @@ uniform vec4 transit;
 uniform mat4 mirrorVP;
 uniform float time,flow,wind,crest,boatX,jump,cruise,slip;
 uniform vec4 hulls[8],waves[8];
-uniform vec2 brink;
+uniform vec2 brink,gap;
 uniform int hullCount,hitCount;
 uniform vec2 keels[8];
 uniform vec4 impacts[5];
@@ -75,6 +75,10 @@ void main(){
    wp.y+=table;
    swell.y+=3.4*smoothstep(.0,11.,dst)*(1.-smoothstep(11.,23.,dst));
  }
+ // The sheet curves down over both rims before it breaks up.
+ float ahead=-wp.z;
+ float lip=max(0.,ahead-gap.x+2.)*step(ahead,gap.y-9.)+max(0.,gap.y+3.-ahead)*step(gap.x+9.,ahead);
+ wp.y-=.16*lip*lip;
  clip=mirrorVP*vec4(wp,1.);
  projected=projectionMatrix*viewMatrix*vec4(wp,1.);
  gl_Position=projected;

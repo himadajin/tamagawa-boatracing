@@ -202,12 +202,12 @@ export class Spindrift {
     const u = this.uniforms,
       boat = run.boat
     const p = run.place
-    u.heat.value = p.stage.id === 'lava' ? 1 - p.blend : p.next.id === 'lava' ? p.blend : 0
+    u.heat.value = field.molten(p)
     u.time.value = run.elapsed
     u.heel.value = clamp(boat.vx / 12, -1, 1)
     u.speed.value = clamp(boat.throttle) * (0.93 + 0.11 * run.power + 0.103 * clamp(boat.speed / 51))
     u.px.value = height * 0.5 * camera.projectionMatrix.elements[5]
-    u.wet.value = clamp(1 - boat.height * 3)
+    u.wet.value = clamp(1 - boat.height * 3) * field.afloat(0)
     u.sun.value.copy(sun)
     u.tint.value.copy(light).multiplyScalar(intensity * (low ? 1.1 : 0.92))
     u.sizeYaw.value[0].set(1.45, 0)
@@ -218,6 +218,7 @@ export class Spindrift {
     if (!low)
       for (const e of run.course.entities) {
         if (e.z < -1 || e.z > 44 || e.removed || e.flight || !isObstacle(e.kind) || !isBoat(e.kind)) continue
+        if (field.afloat(e.z) < 0.5) continue
         u.sizeYaw.value[n].set(SHIPS[e.kind].length, driftAngle(e))
         u.boats.value[n].set(e.x, -e.z, SHIPS[e.kind].width, e.velocity)
         const { width, length } = SHIPS[e.kind],
@@ -231,6 +232,7 @@ export class Spindrift {
         if (++n === 7) break
       }
     this.plume.update(field, u.px.value, u.tint.value, u.heat.value, low)
-    this.geometry.setDrawRange(0, low ? 6200 : own + (n - 1) * other)
+    if (!u.wet.value && n === 1) this.geometry.setDrawRange(0, 0)
+    else this.geometry.setDrawRange(0, low ? 6200 : own + (n - 1) * other)
   }
 }

@@ -2,7 +2,7 @@ import * as T from 'three'
 import { distantRacer } from './boat'
 import { Fleet } from './fleet'
 import { REFLECTED_RACER } from './visibility'
-import { breccia } from './orbitalDebris'
+import { breccia } from './asteroids'
 import { iceSkin } from './ice'
 import {
   GATE_OFFSET,
@@ -270,12 +270,16 @@ export class Traffic {
       const b = this.batch(e, -z > nearHull, detailed)
       if (isObstacle(k)) {
         const air = e.flight
+        // Nothing stops a wreck in space. It tumbles away and is lost to sight.
+        const adrift = air && field.afloat(e.z) < 0.5
+        const lift = adrift && air > 0.63 ? Math.max(e.y, 3.86 * e.lift + (air - 0.63) * 1.7) : e.y
+        const fade = adrift ? 1 - 0.97 * smooth((air - 0.72) / 0.52) : 1
         if (air && isTanker(k)) {
           this.throwCargo(e, field)
           // Roll away from the impact, lift the transom and keep yaw small.
           // A large yaw rate sweeps a 30 m keel back across the chase lens.
           const arc = Math.sin((Math.PI * air) / 1.26)
-          const sink = smooth((air - 1.03) / 0.23) * 3.75
+          const sink = adrift ? 0 : smooth((air - 1.03) / 0.23) * 3.75
           b.add(
             x,
             e.y + ocean - sink,
@@ -283,9 +287,10 @@ export class Traffic {
             -0.236 * arc,
             air * e.vx * 0.013,
             -Math.sign(e.vx || 1) * air * 2.54,
+            fade,
           )
         } else if (air) {
-          b.add(x, e.y + ocean, z, air * 0.894, air * e.vx * 0.142, air * Math.PI * 1.99)
+          b.add(x, lift + ocean, z, air * 0.894, air * e.vx * 0.142, air * Math.PI * 1.99, fade)
         } else {
           const waterline = SHIPS[k]
           const { level, pitch, roll } = field.support(x, z, ocean, waterline.width, waterline.length, e)

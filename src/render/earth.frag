@@ -1,14 +1,14 @@
 uniform vec4 earth,moon;
-uniform vec3 northPole;
+uniform vec3 northPole,meridian;
 uniform float air,weatherDeck,geodata;
 uniform sampler2D earthMap,cloudCover,nightMap;
 
 vec2 geodetic(vec3 n){
- vec3 east=normalize(cross(northPole,-earth.xyz));
+ vec3 east=normalize(cross(northPole,-meridian));
  vec3 front=cross(east,northPole);
  float longitude=atan(dot(n,east),dot(n,front));
  float latitude=asin(clamp(dot(n,northPole),-1.,1.));
- return vec2(.5+(longitude+2.2689+time*.00007292)/TAU,.5+latitude/PI_RAD);
+ return vec2(.5+(longitude+2.2689+time*.00007292+flow*.00021)/TAU,.5+latitude/PI_RAD);
 }
 vec2 cloudCoords(vec3 n){
  vec2 p=geodetic(n);
@@ -86,7 +86,7 @@ vec3 terra(vec3 d,vec3 background,float pixel){
       float albedo=.41+.36*noise(tangent.xy*.32)+.28*noise(tangent.xy*1.17);
       return mix(background,albedo*vec3(.316,.314,.302)*(.061+max(.0,dot(normal,solar))),a);
    }
- if(along<.96)return background;
+ if(along<.0)return background;
  // Reciprocal distance in planet radii. Work in units near one at the limb.
  vec3 tangent=(along*d-c)/earth.w;
  float r2=dot(tangent,tangent);
@@ -111,7 +111,14 @@ vec3 terra(vec3 d,vec3 background,float pixel){
  vec3 overheadCloud=normalize(n+solar*(weatherDeck/max(.093,sun)));
  vec2 cu=cloudCoords(q);
  float coverage=texture2D(cloudCover,cu).r;
- float density=clamp(coverage*1.084,0.,1.);
+ // The global map resolves about 20 km. Break up the edges of its cloud fields
+ // with sheared turbulence, which only shows from a low orbit.
+ // Rotate each scale, so the lattices of the noise never line up.
+ vec2 shear=mat2(.82,.57,-.57,.82)*cu*vec2(17.,9.);
+ float eddies=noise(shear+.21*noise(shear*.43));
+ float cells=noise(mat2(.47,-.88,.88,.47)*cu*vec2(41.,23.)+.19*eddies);
+ float ragged=(.62*eddies+.38*cells-.5)*coverage*(1.12-coverage)*2.9;
+ float density=clamp(coverage*1.084+ragged,0.,1.);
  float opacity=1.-pow(1.-density,1.46+1.81*limb);
  float shadow=texture2D(cloudCover,cloudCoords(overheadCloud)).r;
  float fine=texture2D(ripple,cu*51.).b;

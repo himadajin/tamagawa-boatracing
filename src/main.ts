@@ -7,6 +7,7 @@ import { buy, D, format, partName, type Batch } from './game/economy'
 import { freshSave, newRecords, parseSave, settle, Storage, type Save, type Quality } from './game/save'
 import { PART_DATA, type Part } from './game/balance'
 import { Race } from './game/race'
+import { STAGES } from './game/stages'
 import { Input } from './game/input'
 import { Sound } from './audio/sound'
 import { title } from './ui/title'
@@ -27,6 +28,18 @@ type Screen = 'home' | 'race' | 'garage' | 'inspect' | 'pause' | 'result' | 'rec
 const ui = document.querySelector<HTMLElement>('#ui')!
 const canvas = document.querySelector<HTMLCanvasElement>('#sea')!
 const loading = document.querySelector<HTMLElement>('#loading')!
+
+/** `?stage=17&level=30` starts a development run at that waterway. Stripped from production builds. */
+function trialRun() {
+  if (!import.meta.env.DEV) return
+  const query = new URLSearchParams(location.search)
+  const stage = Number(query.get('stage'))
+  if (!Number.isInteger(stage) || stage < 1 || stage > STAGES.length) return
+  const level = Math.max(1, Math.floor(Number(query.get('level')) || 30))
+  const start = STAGES.slice(0, stage - 1).reduce((sum, s) => sum + s.length, 0)
+  const levels = { motor: level, rudder: level, hull: level }
+  return new Race(levels, Math.floor(Math.random() * 0x7fffffff), start)
+}
 
 class Game {
   store = new Storage()
@@ -50,6 +63,8 @@ class Game {
   private redraw = true
   private stopTime = 0
   private contextLost = false
+  /** A development run from a later waterway. It never touches the save. */
+  private trial = false
 
   constructor() {
     this.input = new Input(
@@ -149,6 +164,7 @@ class Game {
   }
 
   private checkpoint() {
+    if (this.trial) return
     if (this.run && ['race', 'pause', 'settings'].includes(this.screen)) {
       this.store.put(settle(this.save, this.run.result('recovered')))
     } else this.store.put(this.save)
@@ -179,7 +195,11 @@ class Game {
     this.view.resultView = undefined
     const save = this.save
     document.querySelector('.toast')?.remove()
-    if (screen === 'home' || screen === 'garage') this.run = null
+    if (screen === 'home' || screen === 'garage') {
+      this.run = null
+      if (this.trial) this.view.rebuild(save.levels)
+      this.trial = false
+    }
     this.view.focus(screen === 'inspect' ? 'hull' : null)
     this.sound.screen(screen === 'race' ? 'race' : this.run && screen !== 'result' ? 'pause' : 'menu')
     switch (screen) {
@@ -217,7 +237,9 @@ class Game {
     )
   }
   private race() {
-    this.run = new Race(this.save.levels, Math.floor(Math.random() * 0x7fffffff))
+    this.run = trialRun() ?? new Race(this.save.levels, Math.floor(Math.random() * 0x7fffffff))
+    this.trial = this.run.levels !== this.save.levels
+    if (this.trial) this.view.rebuild(this.run.levels)
     this.checkpointAt = 0
     this.stopTime = 0
     this.show('race')
@@ -225,6 +247,7 @@ class Game {
   }
   private finish() {
     if (!this.run || !['race', 'pause'].includes(this.screen)) return
+    if (this.trial) return this.show('home')
     const r = this.run.result()
     const records = newRecords(this.save, r)
     const previousTitle = this.save.title

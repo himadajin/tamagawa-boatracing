@@ -4,7 +4,7 @@ import { growler } from './ice'
 import { Model } from './geometry'
 import { rivalGeometry } from './boat'
 import type { Obstacle } from '../game/course'
-import { meteoroid } from './orbitalDebris'
+import { asteroid } from './asteroids'
 
 import { fishing } from './fishing'
 import { adriftContainer, fuelBarge, markerBuoy, workSkiff } from './flotsam'
@@ -55,8 +55,9 @@ export function vessel(kind: Obstacle, lane: number, style = 0): T.BufferGeometr
       growler(m, 81 + lane * 84)
       break
     case 'meteor':
-      meteoroid(m, lane)
-      break
+      return asteroid(lane, 13, new T.Color(0.21, 0.185, 0.16))
+        .scale(1.62, 1.75, 1.62)
+        .translate(0, 0.376, 0)
   }
   return m.geometry()
 }

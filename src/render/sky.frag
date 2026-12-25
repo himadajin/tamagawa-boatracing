@@ -2,7 +2,7 @@ uniform sampler2D clouds, ripple;
 uniform bool scatterAir,captureSea;
 uniform vec3 deep;
 uniform vec3 zenith,horizon,solar,lightColor,sectors;
-uniform float time,flow,space,storm,discharge,coverage,illumination;
+uniform float time,flow,boatX,space,storm,discharge,coverage,illumination;
 varying vec3 ray;
 const float TAU=6.283185307;
 float noise(vec2 p){ return texture2D(ripple,p).b; }
@@ -125,15 +125,15 @@ void main(){
  // The probe excludes the water mesh, which would read last frame's
  // reprojected reflection. Integrate the remaining lower hemisphere here
  // with the same sky, a 1.33 IOR and a roughened pool horizon.
- bool below=captureSea&&d.y<0.;
+ bool below=captureSea&&d.y<0.&&space<.5;
  if(below){
    d.y=-d.y;
    float wave=noise(d.xz*vec2(3.83,7.32)+d.y*vec2(4.5,31.));
    d=normalize(d+vec3(.013,.083,-.017)*(wave-.5));
  }
- if(d.y<-.05){gl_FragColor=vec4(horizon*.075+space*vec3(.024,.029,.037),1.);return;}
  vec3 radiance=vec3(.0);
- if(space<1.)radiance=atmosphere(d)*(1.-space);
+ // Water covers everything below the horizon, except where it ends in space.
+ if(space<1.)radiance=mix(atmosphere(d),horizon*.075,smoothstep(-.015,-.09,d.y))*(1.-space);
  #ifdef ORBIT
  if(space>.0)radiance+=universe(d)*space;
  #endif

@@ -187,6 +187,27 @@ export const STAGES = [
 export type Stage = (typeof STAGES)[number]
 export type StageId = Stage['id']
 export const LAP_LENGTH = STAGES.reduce((sum, stage) => sum + stage.length, 0)
+const startOf = (id: StageId) => {
+  let at = 0
+  for (const stage of STAGES) {
+    if (stage.id === id) break
+    at += stage.length
+  }
+  return at
+}
+/** There is no water in space. It ends where the lava does, and returns inside
+ * the fog bank that hides the arrival at the racecourse. */
+const DRY = { from: startOf('galaxy'), to: LAP_LENGTH - 92 }
+/** Distances ahead at which the water ends and begins again. Negative behind the boat. */
+export function dryPassage(flow: number) {
+  const at = flow % LAP_LENGTH
+  return { from: DRY.from - at, to: DRY.to - at }
+}
+/** 1 where hulls float on water, 0 in space, with a short transition at both rims. */
+export function afloat(flow: number, ahead = 0) {
+  const { from, to } = dryPassage(flow)
+  return Math.max(1 - smooth((ahead - from + 4) / 4), smooth((ahead - to) / 4))
+}
 export function locate(position: number) {
   const lap = Math.floor(position / LAP_LENGTH)
   let offset = position - lap * LAP_LENGTH,

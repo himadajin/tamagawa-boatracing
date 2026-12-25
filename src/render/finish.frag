@@ -27,6 +27,8 @@ uniform vec2 pixel;
 uniform float motion, exposure, grade, mist;
 uniform vec3 veil;
 uniform bool full;
+uniform sampler2D glare;
+uniform float glareGain;
 varying vec2 uvScreen;
 // Edge-directed reconstruction for single-sample targets. Only integrate along
 // contrast discontinuities, so water and the lettering stay sharp.
@@ -95,10 +97,12 @@ void main(){
      vec3 sampleColor=texture2D(frame,uv+delta*pixel).rgb;
      halo+=max(vec3(0.),min(sampleColor,vec3(4.))-vec3(1.));
    }
-   color+=halo*.018;
+   color+=glareGain>.0?texture2D(glare,uv).rgb*glareGain:halo*.018;
  }
  // Vertex movement is fast in the periphery. Never blur the route or the driver.
  float blur=motion*smoothstep(.24,.49,abs(xy.x))*(1.-smoothstep(.12,.58,uv.y));
+ // The sky of the space stages is too far away to smear.
+ if(glareGain>.0&&texture2D(depthMap,uv).r>.99999)blur=0.;
  vec2 v=vec2(xy.x,uv.y-.65)*blur*.013;
  if(blur>.01) color=color*.46+.27*(texture2D(frame,uv-v).rgb+texture2D(frame,uv+v).rgb);
  if(mist>.0){

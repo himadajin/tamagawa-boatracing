@@ -37,8 +37,16 @@ void main(){
   float lick=.5+.5*sin(uv.x*17.+vStyle.w*5.)*sin(uv.y*13.-vStyle.w*3.);
   vec3 flame=mix(vec3(2.1,.95,.24),vec3(.72,.1,.015),clamp(cool*1.1+r*1.5-.35*lick,0.,1.));
   col=mix(col,flame,fire);
-  float soot=step(3.5,vStyle.z);
+  float soot=step(3.5,vStyle.z)*step(vStyle.z,4.5);
   col=mix(col,light*(.1+.09*lick),soot);
+  // Molten sparks draw a line along their flight. Kind 5 to 6 carries their age.
+  float chip=step(4.5,vStyle.z);
+  float age=clamp(vStyle.z-5.,0.,1.);
+  vec3 ember=mix(vec3(9.,6.2,3.4),vec3(3.4,.62,.08),smoothstep(.0,.8,age));
+  col=mix(col,ember,chip);
+  float taper=clamp(.5+uv.x,0.,1.);
+  float line=exp(-uv.y*uv.y*mix(5200.,1500.,taper))*smoothstep(.0,.75,taper)*smoothstep(1.,.93,taper);
+  fade=mix(fade,line,chip);
   fade*=mix(1.,.72+.28*lick,max(fire,soot));
   gl_FragColor=vec4(col,fade*vStyle.y);
   #include <colorspace_fragment>
@@ -91,9 +99,10 @@ export class Spray {
   resize(height: number) {
     this.scale.value = height * 0.5
   }
-  burst(effect: Burst, x: number, z: number, y: number, count: number) {
+  burst(effect: Burst, x: number, z: number, y: number, count: number, dry = false) {
     const rand = Math.random
     if (effect === 'blast') this.ignite(x, z, y, Math.sqrt(count / 19))
+    if (dry) return this.shatter(x, z, y, effect === 'foam' || effect === 'wave' ? count * 0.6 : count * 3)
     const force = effect === 'explosion' || effect === 'blast' ? 1.8 : effect === 'impact' ? 1.23 : 0.81
     const amount = Math.min(capacity / 2, count * 5)
     for (let i = 0; i < amount; i++) {
@@ -114,6 +123,27 @@ export class Spray {
       p.size = steam ? 0.18 + 0.28 * rand() : 0.017 + rand() * 0.033
       p.age = 0
       p.life = 0.32 + rand() * 0.47
+    }
+  }
+  /** Without water, a collision only throws off sparks. They fly on in straight lines. */
+  private shatter(x: number, z: number, y: number, count: number) {
+    const rand = Math.random
+    for (let i = 0; i < Math.min(capacity / 3, count); i++) {
+      const p = this.particles[this.index++ % capacity]
+      const a = rand() * Math.PI * 2,
+        up = rand() * 2 - 1,
+        v = 1 + 8 * rand() * rand()
+      p.x = x + Math.cos(a) * 0.4
+      p.y = y + up * 0.3
+      p.z = -z + Math.sin(a) * 0.4
+      p.vx = Math.cos(a) * v
+      p.vy = up * v
+      p.vz = Math.sin(a) * v
+      p.kind = 5
+      p.rot = a
+      p.size = 0.22 + 0.75 * rand() ** 3
+      p.age = 0
+      p.life = 0.25 + rand() ** 2 * 0.9
     }
   }
   /** A short fireball inside a column of dark smoke. */
@@ -149,27 +179,33 @@ export class Spray {
       p.x += p.vx * dt
       p.y += p.vy * dt
       // The burning wreck is thrown forward and takes its fire along.
-      p.z += (r.boat.speed * (p.kind > 1 ? 0.22 : 1) + p.vz) * dt
+      const chip = p.kind === 5
+      p.z += (r.boat.speed * (chip ? 0.45 : p.kind > 1 ? 0.22 : 1) + p.vz) * dt
       if (p.kind > 1) {
-        const drag = Math.exp(-2.6 * dt)
+        const drag = Math.exp((chip ? -0.6 : -2.6) * dt)
         p.vx *= drag
         p.vz *= drag
         p.vy *= drag
       } else p.vy -= 9.81 * dt
-      if (p.y < -0.08 || p.z > 7 || t >= 1) {
+      if ((!chip && p.y < -0.08) || p.z > 7 || t >= 1) {
         p.age = p.life
         continue
       }
       const mist = p.kind === 1
       const heat = p.kind > 1
-      const size = p.size * (heat ? 0.55 + t * 1.5 : mist ? 1 + t * 1.63 : 1 - t * 0.28)
+      const size = p.size * (chip ? 1 - t * 0.5 : heat ? 0.55 + t * 1.5 : mist ? 1 + t * 1.63 : 1 - t * 0.28)
       this.pos.setXYZ(n, p.x, p.y, p.z)
+      // Turn a spark along its path on the screen, including its approach to the lens.
+      const nearing = (r.boat.speed * 0.45 + p.vz) / Math.max(1, 6.3 - p.z)
+      const angle = chip
+        ? Math.atan2(p.vy + (p.y - 2.5 - r.boat.height) * nearing, p.vx + (p.x - r.boat.x) * nearing)
+        : p.rot + t * 0.31
       this.style.setXYZW(
         n,
         size,
         (1 - t * t) * clamp(t * 18) * (p.kind === 4 ? 0.62 : p.kind === 2 ? 0.7 : mist ? 0.116 : 0.87),
-        p.kind === 2 ? 2 + t * 0.99 : p.kind,
-        p.rot + t * 0.31,
+        chip ? 5 + t * 0.99 : p.kind === 2 ? 2 + t * 0.99 : p.kind,
+        angle,
       )
       n++
     }

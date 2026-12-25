@@ -27,6 +27,7 @@ import { ATMOSPHERE, coarseView, PLAYER, PROXY, REFLECTED_RACER } from './visibi
 import { crossingShader, WakeField } from './hydrodynamics'
 import finish from './finish.frag?raw'
 import { fullScreen, Reprojection } from './reprojection'
+import { Bloom } from './bloom'
 
 export function rippleMap() {
   const size = 256,
@@ -115,6 +116,7 @@ export class WaterWorld {
     wind: float(0),
     crest: float(1e4),
     brink: { value: new T.Vector2() },
+    gap: { value: this.field.gap },
     bankSurvey: { value: this.soundings.texture },
     survey: { value: this.soundings.mapping },
     boatX: float(0),
@@ -175,7 +177,10 @@ export class WaterWorld {
     motion: float(0),
     grade: float(0.82),
     full: { value: true },
+    glare: { value: null as T.Texture | null },
+    glareGain: float(0),
   }
+  private bloom!: Bloom
   private look = new T.Vector3()
   private clip = new T.Vector4()
   private q = new T.Vector4()
@@ -248,6 +253,8 @@ export class WaterWorld {
     if (!this.floating) {
       for (const rt of [this.mirror, this.hdr, this.probe]) rt.texture.type = T.UnsignedByteType
     }
+    this.bloom = new Bloom(this.floating ? T.HalfFloatType : T.UnsignedByteType)
+    this.grade.glare.value = this.bloom.texture
     const u = this.uniforms
     this.skyWidth = renderer.capabilities.maxTextureSize
     this.ready = this.requestClouds(high)
@@ -328,6 +335,7 @@ export class WaterWorld {
     this.skyPrepared = false
     this.terrainLight.release()
     this.reconstruction.release()
+    this.bloom.release()
     this.mirror.dispose()
     this.below.dispose()
     this.probe.dispose()
@@ -374,6 +382,7 @@ export class WaterWorld {
       this.hdr.samples = samples
     }
     this.hdr.setSize(w, h)
+    this.bloom.resize(low ? 2 : w, low ? 2 : h)
     this.reconstruction.resize(w, h, quality === 'high')
     this.grade.pixel.value.set(1 / w, 1 / h)
     this.grade.full.value = quality !== 'low'
@@ -409,7 +418,9 @@ export class WaterWorld {
       id === 'ancient' ? 5.8 : id === 'ice' ? 4.1 : id === 'pacific' ? 1.69 : id === 'pool' ? 0.547 : 0.213
     u.transmission.value = this.quality === 'low' ? 0 : mix(clarity(stage.id), clarity(next.id), blend)
     this.soundings.update(place)
-    u.lava.value = mix(+(stage.id === 'lava'), +(next.id === 'lava'), blend)
+    const lava = mix(+(stage.id === 'lava'), +(next.id === 'lava'), blend)
+    // The lava stays molten right up to the rim where it ends in space.
+    u.lava.value = this.field.molten(place)
     this.cosmos.update(place, this.quality === 'low', this.quality === 'high' && this.skyWidth >= 3072)
     // Spread the cost of the orbital sky program, its first draw and its
     // texture uploads across different parts of the approach to space.
@@ -432,6 +443,8 @@ export class WaterWorld {
     u.hullCount.value = this.field.count
     u.hitCount.value = this.field.impacts.count
     this.sea.position.x = x
+    // The returning water first shows inside the fog bank.
+    this.sea.visible = this.field.gap.x > -9 || this.field.gap.y < 130
     this.fog.color.copy(u.horizon.value)
     this.fog.density = u.extinction.value
     this.sun.color.copy(u.lightColor.value)
@@ -443,7 +456,6 @@ export class WaterWorld {
     this.bounce.position.set(x + 1.54, u.jump.value + 2.21, 2.23)
     this.bounce.intensity = night * 2.46 + u.space.value * 3.24 + u.storm.value * 1.16
     if (u.space.value > 0) this.bounce.position.set(x + 0.81, u.jump.value + 1.34, 3.246)
-    const lava = u.lava.value
     this.ambient.groundColor.setHex(0x697879).lerp(this.ash, lava)
     this.bounce.color.setHex(0xffeee0).lerp(this.warm, lava)
     if (u.space.value > 0) this.bounce.color.lerp(u.lightColor.value, 0.53 * u.space.value)
@@ -530,9 +542,10 @@ export class WaterWorld {
     }
     renderer.shadowMap.needsUpdate = updateShadows
     scene.environmentIntensity = 0.57 * this.intensity
-    if (this.frame++ % updateEvery === 0) this.reflect(renderer, scene, camera)
+    if (this.frame++ % updateEvery === 0 && this.sea.visible) this.reflect(renderer, scene, camera)
     const u = this.uniforms
     const send =
+      this.sea.visible &&
       u.lava.value < 0.99 &&
       (this.quality === 'high' || (this.quality === 'medium' && u.transmission.value > 1.04))
     if (send) {
@@ -550,6 +563,8 @@ export class WaterWorld {
     foliageCoverage.value = this.hdr.samples > 1
     renderer.render(scene, camera)
     foliageCoverage.value = false
+    this.grade.glareGain.value = this.quality === 'low' ? 0 : 0.17 * u.space.value
+    if (this.grade.glareGain.value) this.bloom.render(renderer, this.hdr, this.ortho)
     this.reconstruction.present(
       renderer,
       this.screen,
