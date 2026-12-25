@@ -1,5 +1,7 @@
 uniform vec3 abyss,discPole,lensRadius;
 uniform vec4 geodesicSize;
+uniform float closeness;
+uniform vec3 homeward;
 uniform sampler2D geodesic;
 float orbit(float x,float phase){
  return texture2D(geodesic,vec2(x,(phase*geodesicSize.z/PI_RAD+.5)/geodesicSize.y)).r;
@@ -81,8 +83,12 @@ vec3 singularity(vec3 d,vec3 background,float pixel){
  float toward=dot(d,abyss);
  if(toward<.06)return background;
  vec3 transverse=d-toward*abyss;
- float impact=length(transverse)*lensRadius.y;
- vec3 tangent=transverse/max(.000001,length(transverse));
+ // Magnify the solved view about the hole. Its surroundings stay where they are.
+ float aside=length(transverse);
+ float zoom=mix(closeness,1.,smoothstep(.2,.92,aside));
+ float impact=aside/zoom*lensRadius.y;
+ pixel/=zoom;
+ vec3 tangent=transverse/max(.000001,aside);
  float delta=impact-lensRadius.x;
  float x=impactCoordinate(delta);
  float phi=texture2D(geodesic,vec2(x,1.-.5/geodesicSize.y)).r;
@@ -141,7 +147,7 @@ vec3 inflow(vec3 d,vec3 background){
 // Looking back over the disc of our own galaxy, the unit is its radius.
 vec3 homeGalaxy(vec3 d,vec3 background,float pixel){
  const vec3 pole=vec3(-.1386,.9851,.1018);
- const vec3 centre=vec3(-.13,-.226,-1.17);
+ vec3 centre=homeward;
  vec3 light=background;
  float slope=dot(d,pole);
  float height=dot(centre,pole);

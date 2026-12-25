@@ -30,8 +30,8 @@ export const SHIPS = hulls({
   fishing: { width: 1.28, length: 3.46, height: 1.49, armor: 2.6, bounty: 3.4, fuel: 4.6, speed: 3.6 },
   treasure: { width: 1.415, length: 3.625, height: 1.49, armor: 2, bounty: 14, fuel: 7, speed: 3 },
   lantern: { width: 1.43, length: 5.985, height: 1.49, armor: 3.4, bounty: 4.5, fuel: 5, speed: 2.6 },
-  iceberg: { width: 2.01, length: 1.94, height: 1.49, armor: 6, bounty: 7, fuel: 5, speed: 0 },
-  meteor: { width: 1.54, length: 1.63, height: 1.49, armor: 7, bounty: 8, fuel: 5, speed: 0 },
+  iceberg: { width: 2.01, length: 1.94, height: 1.49, armor: 4.5, bounty: 6, fuel: 5, speed: 0 },
+  meteor: { width: 1.54, length: 1.63, height: 1.49, armor: 5, bounty: 7, fuel: 5, speed: 0 },
   // Large ships carrying fuel. The only things that explode.
   barge: {
     width: 2.5,
@@ -298,7 +298,7 @@ export class Course {
       }
       if (at.stage.id === 'pacific' && WAVE_TILES.includes(tile))
         this.spawn('ramp', 0, this.nextTile + 30 - position, 0, 3)
-      if (at.stage.id === 'bermuda' && tile % 2 === 0) this.spawn('boost', 0, this.nextTile + 30 - position)
+      if (at.stage.id === 'bermuda' && tile % 4 === 0) this.spawn('boost', 0, this.nextTile + 30 - position)
       this.nextTile += TILE
     }
     while (this.cursor < position + sight) {

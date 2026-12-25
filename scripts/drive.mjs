@@ -35,7 +35,7 @@ try {
     await page.evaluate((level) => {
       const game = window.tamagawa
       const save = game.save
-      save.levels = { motor: level, hull: level, rudder: level }
+      save.levels = { motor: level, hull: level, rudder: level, tank: level }
       game.store.put(save)
     }, level)
     await page.reload({ waitUntil: 'networkidle' })

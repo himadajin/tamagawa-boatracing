@@ -1,16 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Boat } from '../src/game/boat'
-import { COLLISION, FUEL, RACE, SLIP, SURGE, initialLevels } from '../src/game/balance'
+import { COLLISION, ECONOMY, FUEL, RACE, SLIP, SURGE, evenLevels, initialLevels } from '../src/game/balance'
 import { capabilities, spoolUp } from '../src/game/economy'
-import { STAGES, LAP_LENGTH, locate, ordinal } from '../src/game/stages'
+import { STAGES, LAP_LENGTH, locate, ordinal, toughness } from '../src/game/stages'
 import { entity, SHIPS, isObstacle, TILE, type Kind } from '../src/game/course'
 import { breakable, collision, hardness, swept } from '../src/game/collision'
 import { Race } from '../src/game/race'
 
 const dt = RACE.step
 function trial(level = 1) {
-  const r = new Race({ motor: level, rudder: level, hull: level }, 31)
+  const r = new Race(evenLevels(level), 31)
   r.course.entities.length = 0
   r.events.length = 0
   return r
@@ -55,7 +55,7 @@ test('左右の慣性、舵を戻したときの直進復帰、岸の制限', ()
 test('初期の艇はゆっくり加速し、モーターを強化すると表示どおりの秒数に縮む', () => {
   const run = (level: number, from: number, to: number) => {
     const b = new Boat(),
-      stats = capabilities({ motor: level, rudder: 1, hull: 1 })
+      stats = capabilities({ ...initialLevels(), motor: level })
     b.throttle = from
     let t = 0
     for (; b.throttle < to; t += dt) b.update(dt, 0, locate(0), stats, t, true)
@@ -165,7 +165,7 @@ test('同じ船体でも、全速なら競艇艇を壊し、低速では弾か�
 })
 
 test('壊すたびに勢いを使い、強化するほど続けて壊せる', () => {
-  const row = (level: number) => breakable(capabilities({ motor: level, rudder: level, hull: level }))
+  const row = (level: number) => breakable(capabilities(evenLevels(level)))
   assert.equal(row(1), 1)
   assert(row(5) > row(1) && row(10) > row(5) && row(25) > row(10) * 2)
   const after = (level: number) => {
@@ -536,7 +536,7 @@ test('通り過ぎただけでは賞金も燃料も増えない', () => {
 
 test('宇宙に水面がなくても、操作と加速は水上と変わらない', () => {
   const start = (index: number) => STAGES.slice(0, index).reduce((sum, s) => sum + s.length, 0) + 60
-  const levels = { motor: 20, rudder: 20, hull: 20 }
+  const levels = evenLevels(20)
   // Compare waterways that have no current of their own.
   const drive = (index: number) => {
     const r = new Race(levels, 5, start(index))
@@ -610,4 +610,32 @@ test('支柱をかすめると接触した側だけ倒れ、ゲートの外で�
     assert(!gate.passed)
     assert.equal(r.boat.boost, 0)
   }
+})
+
+test('燃料タンクを強化すると満タンで出走し、警告の目安と補給の上限も広がる', () => {
+  const small = new Race(evenLevels(1), 5),
+    large = new Race({ ...evenLevels(1), tank: 30 }, 5)
+  assert.equal(small.fuel, FUEL.tank)
+  assert(large.fuel > 1.5 * small.fuel)
+  assert.equal(large.fuel, large.stats.tank)
+  assert(Math.abs(large.reserve / small.reserve - large.fuel / small.fuel) < 1e-9)
+  large.course.entities.length = 0
+  beforeContact(large, 'racer')
+  large.step(dt, 0)
+  assert.equal(large.fuel, large.stats.tank)
+})
+
+test('水域が進むほど相手が硬くなり、2周目は1周目の最後より柔らかい相手から始まる', () => {
+  for (let area = 1; area < 4 * STAGES.length; area++)
+    if (area % STAGES.length) assert(toughness(area) > toughness(area - 1))
+  const at = (flow: number) => {
+    const r = new Race(evenLevels(20), 5, flow)
+    r.course.entities.length = 0
+    return hardness(r.course.spawn('racer', 0, 5, 0), ordinal(r.place))
+  }
+  // Whoever crossed the edge of the universe tears through the stadium.
+  assert(at(LAP_LENGTH + 10) > at(10) && at(LAP_LENGTH + 10) < at(LAP_LENGTH - 10))
+  assert(at(2 * LAP_LENGTH + 10) > at(2 * LAP_LENGTH - 10))
+  // Returning to the stadium never pays less than the edge of the universe.
+  assert(ECONOMY.lapFactor * STAGES[0].odds >= STAGES[STAGES.length - 1].odds)
 })

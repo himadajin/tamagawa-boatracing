@@ -224,7 +224,7 @@ try {
   await importFile('{"version":77}')
   await page.locator('.toast').waitFor()
   assert.equal((await saved()).cash, '0')
-  const mock = { ...exported, cash: '1e31', levels: { motor: 45, hull: 55, rudder: 62 } }
+  const mock = { ...exported, cash: '1e31', levels: { motor: 45, hull: 55, rudder: 62, tank: 50 } }
   await importFile(JSON.stringify(mock))
   await button('上書きする').tap()
   await button('ガレージ').tap()
@@ -375,7 +375,7 @@ try {
     for (const l of [500, 1234, 1900, 82315, 27011842]) {
       await page.evaluate((level) => {
         const game = window.tamagawa
-        game.save.levels = { motor: level, hull: level, rudder: level }
+        game.save.levels = { motor: level, hull: level, rudder: level, tank: level }
         game.save.cash = level === 500 ? '9.354e69' : level === 1234 ? '4.5678e56' : '9.999e6157926'
         game.show('garage')
         game.view.rebuild(game.save.levels)

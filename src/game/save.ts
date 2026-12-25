@@ -127,7 +127,9 @@ export function parseSave(text: string): Save {
   const raw = JSON.parse(text)
   if (raw?.version !== VERSION) throw Error('対応していないセーブ形式です')
   const s = freshSave()
-  for (const part of PARTS) s.levels[part] = numeric(raw.levels[part], 1)
+  // The tank came later than the other parts. Saves without one start with the standard tank.
+  for (const part of PARTS)
+    s.levels[part] = numeric(part === 'tank' ? (raw.levels.tank ?? 1) : raw.levels[part], 1)
   for (const key of ['cash', 'bestCash', 'totalCash'] as const) s[key] = amount(raw[key], true)
   for (const key of ['bestDistance', 'totalDistance', 'bestSpeed'] as const) s[key] = amount(raw[key])
   for (const key of ['runs', 'totalFlips', 'bestChain', 'bestArea', 'laps'] as const)

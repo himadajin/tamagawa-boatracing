@@ -3,6 +3,7 @@ import { gorgeMargin } from './shore'
 import * as T from 'three'
 import { FALLS } from '../game/landmarks'
 import { randomStream } from '../game/math'
+import { lengthOf } from '../game/stages'
 import { Model, PI, surveySurface, type Vec } from './geometry'
 import { Grove, foliageTime, masonry, mineral, pick } from './site'
 import { Drift, turbulence } from './drift'
@@ -209,6 +210,9 @@ function* horseshoe(region: Region) {
 }
 
 function* gorge(region: Region) {
+  // It continues to the bend behind the arch, wherever the waterway ends.
+  const more = lengthOf('falls') - 540,
+    run = 855 + more
   const r = randomStream(2471),
     m = new Model(),
     trees = new Grove(r)
@@ -234,17 +238,17 @@ function* gorge(region: Region) {
       const color = k === 8 ? 0x464b3b : pick(r, k > 3 ? [0x59564d, 0x787568, 0x666758] : limestone)
       // Keep the bedding planes continuous across the bluff. Fracture
       // systems are coarser near the mouth and undercut the cap rock.
-      m.terrain(color, 193, 6, 2, (u, v) => {
-        const d = start + 855 * u
+      m.terrain(color, Math.round(run / 4.43), 6, 2, (u, v) => {
+        const d = start + run * u
         const [x, y] = profile[k],
           [x1, y1] = profile[k + 1]
         const h = y + v * (y1 - y)
         const cut =
           2.16 * sin(0.391 * d + h * 0.019) + 1.44 * sin(0.737 * d - h * 0.23) + 0.319 * sin(2.17 * d)
         const edge =
-          1.38 * sin(117 * u) + 1.43 * r() * sin(v * PI) + Math.min(1, Math.max(0, h * 0.064)) * cut
+          1.38 * sin(0.137 * d) + 1.43 * r() * sin(v * PI) + Math.min(1, Math.max(0, h * 0.064)) * cut
         const step =
-          0.84 * sin(u * 56) +
+          0.84 * sin(d * 0.0655) +
           0.73 * sin(d * 0.091 + h * 0.087) +
           0.42 * sin(d * 0.391) +
           0.8 * sin(v * PI) * r()
@@ -253,13 +257,13 @@ function* gorge(region: Region) {
     }
 
     yield
-    for (let i = 0; i < 72; i++) {
+    for (let i = 0; i < run / 11.88; i++) {
       if (i % 12 === 0) yield
       const d = start + 11.13 * i
       const x = bank(d)
       const h = 8.7 + r() * 15.7
       trees.tree(x + side * (31.75 + r() * 8.9), 57.42, -d, h)
-      if (i < 35) {
+      if (i < 35 + more / 11.13) {
         if (r() > 0.36) trees.tree(x + side * 19.33, 8.71, -d, 6.31 + r() * 10.74)
         talus(m, r, x + side * 7, -d, 18, 17, limestone, 9, 4.76)
         // Talus fans, shrubs, and exposed ends of the strata.
@@ -306,7 +310,7 @@ function* gorge(region: Region) {
   // A high steel arch further down the Niagara gorge.
   const arch = new Model()
   const y = 61.57,
-    z = -1267
+    z = -1267 - more
   arch.box(0x747b75, [0, y, z], [441, 2.43, 23.68])
   for (const side of [-1, 1]) {
     const point = (u: number): Vec => [(u - 0.5) * 289.56, 12 + 45 * sin(PI * u) ** 0.82, z + side * 9.63]

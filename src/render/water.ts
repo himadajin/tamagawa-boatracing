@@ -6,7 +6,7 @@ import { type Place } from '../game/stages'
 import waterVert from './water.vert?raw'
 import waterFrag from './water.frag?raw'
 import lavaFrag from './lava.frag?raw'
-import { solarChange } from './orbits'
+import { nightfall, solarChange } from './orbits'
 import { Cosmos, skyShader } from './cosmos'
 import skyFrag from './sky.frag?raw'
 
@@ -448,7 +448,8 @@ export class WaterWorld {
     this.fog.color.copy(u.horizon.value)
     this.fog.density = u.extinction.value
     this.sun.color.copy(u.lightColor.value)
-    this.sun.intensity = mix(a.direct, b.direct, blend) + 0.96 * squall.discharge.value
+    this.sun.intensity =
+      mix(a.direct, b.direct, blend) * (1 - 0.6 * nightfall(place)) + 0.96 * squall.discharge.value
     this.sun.target.position.set(x, u.jump.value + 0.6, 0)
     this.sun.position.copy(this.sun.target.position).addScaledVector(u.solar.value, 23)
     this.ambient.intensity = mix(a.fill, b.fill, blend)

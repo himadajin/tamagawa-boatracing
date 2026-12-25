@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ECONOMY, EVOLUTIONS, PARTS, initialLevels } from '../src/game/balance'
+import { EVOLUTIONS, PARTS, evenLevels, initialLevels } from '../src/game/balance'
 import {
   D,
   affordable,
@@ -48,10 +48,9 @@ test('日本語の単位、繰り上がり、無量大数以降の表示', () =>
   assert.equal(distance(new D('1e130')), '1e127 km')
 })
 
-test('単発購入の合計が一括費用に一致し、価格曲線の境界でも値下がりしない', () => {
+test('単発購入の合計が一括費用に一致し、どのレベルでも値下がりしない', () => {
   for (const part of PARTS) {
-    for (const [first] of ECONOMY.prices) {
-      const level = Math.max(1, first - 4)
+    for (const level of [1, 5, 20, 88, 700, 12000]) {
       let singles = new D(0)
       for (let i = 0; i < 10; i++) {
         const value = price(part, level + i)
@@ -101,7 +100,7 @@ test('レベルの整数精度を超えるような巨大な所持金でも一�
 test('巡航速度は60 km/hから始まり、強化のたびに伸びて600 km/hを超えない', () => {
   assert.equal(topSpeed(1), 60)
   for (const l of [1, 10, 25, 100, 500, 5000, 50000, 500000]) {
-    const stats = capabilities({ motor: l, hull: l, rudder: l })
+    const stats = capabilities(evenLevels(l))
     assert(Object.values(stats).every(Number.isFinite))
     assert(topSpeed(l + 1) > topSpeed(l) && topSpeed(l) < 600)
     assert(Math.abs(stats.cruise * 3.6 - topSpeed(l)) < 1e-9)

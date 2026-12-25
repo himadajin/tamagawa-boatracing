@@ -1,6 +1,7 @@
 import type { Group } from 'three'
 import { SUEZ, TRAFFIC_LEAD } from '../game/landmarks'
 import { randomStream } from '../game/math'
+import { lengthOf } from '../game/stages'
 import { Model, group, PI, type Vec } from './geometry'
 import { masonry, mineral, pick, pole } from './site'
 import { palm } from './botany'
@@ -55,8 +56,11 @@ export function* canalBanks(root: Group, n: number) {
       bank.cylinder(steel, [x + s * 4.92, 2.69, 0], 0.407, 0.427, 1.166, undefined, 8)
       bank.box(0x655e50, [x + s * 4.63, 3.21, 0], [1.64, 0.21, 0.791])
     }
+    // Settlements, signal stations and palm groves alternate along the towpath.
+    const hamlet = n % 5 === 3,
+      signal = n % 9 === 5
     if (s < 0 && n > 0) {
-      const spread = n === 3 || n === 8 ? 3 : 7
+      const spread = hamlet ? 3 : 7
       for (let i = 0; i < spread; i++) {
         if (i % 2 === 1) yield
         const at = -28 + 57 * r()
@@ -64,13 +68,13 @@ export function* canalBanks(root: Group, n: number) {
         palm(palms, r, x - inland, 2.13, at, 6.76 + 10.24 * r())
       }
     }
-    if ((n === 3 || n === 8) && s < 0) {
+    if (hamlet && s < 0) {
       for (let j = 0; j < 5; j++) palm(palms, r, x - 22 - r() * 4, 2.36, -24 + j * 9.23, 6.3 + r() * 7.12)
       bank.box(0xd6c7a9, [x - 28.2, 5.46, 0], [12.66, 6.39, 18.3])
       bank.box(slab, [x - 28.34, 8.72, 0], [13.75, 0.32, 19.641])
       for (let j = -2; j <= 2; j++) bank.box(0x443e35, [x - 21.59, 6.54, j * 3.89], [0.176, 1.44, 1.91])
     }
-    if (n === 5 && s < 0) {
+    if (signal && s < 0) {
       // Lattice VHF mast and the operations cabin behind the towpath.
       const cx = x - 25,
         h = 38.4
@@ -180,6 +184,7 @@ function peaceBridge(parent: Group) {
   wires.mesh(construction)
 }
 export function* qantara(region: Region) {
+  const end = lengthOf('suez')
   peaceBridge(region.root)
 
   yield
@@ -199,15 +204,15 @@ export function* qantara(region: Region) {
   for (const side of sides) {
     const edge = SUEZ.axis + side * SUEZ.width * 0.5
     dune.terrain(0xbba884, 133, 11, 2, (u, v) => {
-      const along = 599 + 1105 * u,
-        d = along - 599
+      const along = end - 1 + 1105 * u,
+        d = along - end + 1
       const bend = 2.44 * Math.sin(u * 6) + 0.106 * Math.max(0, d - 412)
       const bank = 2.04 + 3.62 * v + 0.38 * Math.sin(d * 0.014 + v * 22) + 0.187 * Math.sin(d * 0.116)
       return [edge + bend + side * (v * 189 - 0.63), v === 0 ? -0.19 : bank, -along]
     })
-    station.box(stone, [edge + side * 3.19, 1.021, -895], [7.34, 2.221, 590])
+    station.box(stone, [edge + side * 3.19, 1.021, -295 - end], [7.34, 2.221, 590])
     for (let j = 0; j < 14; j++) {
-      const z = -630 - j * 60
+      const z = -30 - end - j * 60
       pole(station, edge + side * 18, 2.12, z, -60, 8.91)
       if (side === -1 && j % 2 === 0) {
         const dx = edge - 40 - 19 * r(),
@@ -223,7 +228,7 @@ export function* qantara(region: Region) {
     if (side === -1)
       for (let j = 0; j < 54; j++) {
         if (j % 7 === 0) yield
-        palm(distant, r, edge - 26 - r() * 87, 3.1, -610 - 10.27 * j, 8.9 + 11.61 * r())
+        palm(distant, r, edge - 26 - r() * 87, 3.1, -10 - end - 10.27 * j, 8.9 + 11.61 * r())
       }
   }
   for (let j = 0; j < 3; j++) {
@@ -240,7 +245,7 @@ export function* qantara(region: Region) {
       return [
         x,
         -2 + (12 + j * 6) * h * Math.sin(PI * v) ** 1.46,
-        -1228 - j * 147 - 214 * v - 82 * Math.sin(t),
+        -628 - end - j * 147 - 214 * v - 82 * Math.sin(t),
       ]
     })
   }
@@ -263,11 +268,18 @@ export function* qantara(region: Region) {
     )
   }
   steam.build(ship)
+  // The next vessel of the convoy keeps its distance in the same deep channel.
+  const follower = ship.clone()
+  region.root.add(follower)
   let start: number | undefined
   region.motion.push((t, s) => {
     if (start === undefined && s >= -TRAFFIC_LEAD.suez) start = t
     const dt = start === undefined ? 0 : t - start
     ship.position.z = -382 - 3.69 * dt
     ship.rotation.z = 0.0038 * Math.sin(t * 0.78)
+    follower.position.z = ship.position.z - 646
+    follower.rotation.z = 0.0038 * Math.sin(t * 0.71 + 2)
+    // Only one wake reaches the clear lane at a time.
+    region.through = s > -ship.position.z + 190 ? follower : ship
   })
 }

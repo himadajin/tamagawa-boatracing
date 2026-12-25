@@ -1,5 +1,5 @@
 uniform vec4 earth,moon;
-uniform vec3 northPole,meridian;
+uniform vec3 northPole,meridian,daybreak;
 uniform float air,weatherDeck,geodata;
 uniform sampler2D earthMap,cloudCover,nightMap;
 
@@ -8,7 +8,7 @@ vec2 geodetic(vec3 n){
  vec3 front=cross(east,northPole);
  float longitude=atan(dot(n,east),dot(n,front));
  float latitude=asin(clamp(dot(n,northPole),-1.,1.));
- return vec2(.5+(longitude+2.2689+time*.00007292+flow*.00021)/TAU,.5+latitude/PI_RAD);
+ return vec2(.5+(longitude-1.14+time*.00007292+flow*.0004)/TAU,.5+latitude/PI_RAD);
 }
 vec2 cloudCoords(vec3 n){
  vec2 p=geodetic(n);
@@ -42,7 +42,7 @@ vec3 atmosphereLight(vec3 tangent,vec3 rayDir,float r2,vec3 below){
  float outer=sqrt(max(.0,(1.+air)*(1.+air)-r2));
  float base=r2<1.?sqrt(1.-r2):-outer;
  float stepCount=economy?4.:8.;
- float cosine=dot(rayDir,solar);
+ float cosine=dot(rayDir,daybreak);
  float phase=.319*(1.+cosine*cosine);
  float forward=.117/(pow(1.49-1.4*cosine,1.5));
  vec3 light=vec3(.0),transmission=vec3(1.);
@@ -57,7 +57,7 @@ vec3 atmosphereLight(vec3 tangent,vec3 rayDir,float r2,vec3 below){
     vec2 airMass=exp(-h/vec2(8.,1.2))*groundKm*(high-low);
     vec3 scattering=molecular*airMass.x;
     vec3 extinction=scattering+aerosol*airMass.y;
-    vec3 direct=toSun(h,dot(p/radius,solar));
+    vec3 direct=toSun(h,dot(p/radius,daybreak));
     vec3 passing=exp(-extinction);
     vec3 intensity=(phase*scattering+forward*aerosol*airMass.y)/max(vec3(.0000001),extinction);
     light+=transmission*(1.-passing)*direct*intensity;
@@ -67,7 +67,7 @@ vec3 atmosphereLight(vec3 tangent,vec3 rayDir,float r2,vec3 below){
  // Integrated skylight along the upper limb. Approximate multiple
  // scattering using the optical depth already evaluated along this ray.
  float grazing=pow(min(1.,r2),3.);
- float side=smoothstep(-.29,.44,dot(tangent,solar));
+ float side=smoothstep(-.29,.44,dot(tangent,daybreak));
  vec3 diffuse=vec3(.018,.135,.299)*(.19+.81*grazing)*(.056+.944*side);
  light+=(1.-transmission)*diffuse;
  return below*transmission+light;
@@ -95,7 +95,7 @@ vec3 terra(vec3 d,vec3 background,float pixel){
  if(r>1.+air+footprint)return background;
  float chord=sqrt(max(0.,1.-r2));
  vec3 n=normalize(tangent-d*chord);
- float cosine=dot(n,solar);
+ float cosine=dot(n,daybreak);
  float day=smoothstep(-.061,.104,cosine);
  float sun=max(.0,cosine);
  float limb=1.-clamp(dot(-d,n),0.,1.);
@@ -108,7 +108,7 @@ vec3 terra(vec3 d,vec3 background,float pixel){
  // Lay a second illuminated, wind-sheared shell above the mountains.
  float h=1.+weatherDeck;
  vec3 q=normalize(tangent-d*sqrt(max(0.,h*h-r2)));
- vec3 overheadCloud=normalize(n+solar*(weatherDeck/max(.093,sun)));
+ vec3 overheadCloud=normalize(n+daybreak*(weatherDeck/max(.093,sun)));
  vec2 cu=cloudCoords(q);
  float coverage=texture2D(cloudCover,cu).r;
  // The global map resolves about 20 km. Break up the edges of its cloud fields
@@ -127,11 +127,11 @@ vec3 terra(vec3 d,vec3 background,float pixel){
    natural=ocean;
  }
  vec3 sunlight=toSun(.65,cosine);
- vec3 cloudLight=toSun(groundKm*weatherDeck,dot(q,solar));
+ vec3 cloudLight=toSun(groundKm*weatherDeck,dot(q,daybreak));
  vec3 daylight=vec3(.974,1.059,1.236)*(.044+1.412*pow(sun,.694))*day;
  daylight*=mix(vec3(1.),sunlight,.423);
  vec3 surface=natural*daylight*(1.-shadow*.72);
- float glint=max(.0,dot(reflect(d,n),solar));
+ float glint=max(.0,dot(reflect(d,n),daybreak));
  surface+=vec3(1.,.913,.743)*water*sun*(.731*pow(glint,376.)+.113*pow(glint,31.));
  float city=texture2D(nightMap,coords).r;
  float night=1.-smoothstep(-.116,.014,cosine);

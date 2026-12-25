@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { play } from '../scripts/balance'
-import { initialLevels, RACE } from '../src/game/balance'
+import { initialLevels, PARTS, RACE, type Levels } from '../src/game/balance'
 import { Course, isObstacle, SHIPS } from '../src/game/course'
 import { Race } from '../src/game/race'
-import { crestDistance, locate, STAGES, swellHeight } from '../src/game/stages'
+import { crestDistance, locate, STAGES, swellHeight, lengthOf } from '../src/game/stages'
 import { performanceChange } from '../src/game/economy'
 
 const dt = RACE.step
@@ -18,9 +18,9 @@ function startOf(id: string) {
 test('太平洋の波頭と大波ジャンプの判定が一致し、水路の端でも跳べる', () => {
   const start = startOf('pacific')
   const c = new Course(212)
-  c.fill(0, start + 660)
+  c.fill(0, start + lengthOf('pacific'))
   const waves = c.entities.filter((e) => e.kind === 'ramp' && e.lane === 3)
-  assert.equal(waves.length, 2)
+  assert.equal(waves.length, 4)
   for (const e of waves) {
     const p = locate(e.z)
     assert.equal(crestDistance(p), 0)
@@ -79,20 +79,21 @@ test('初回は1分から2分半で終わり、狙って壊すほど稼げる', 
 })
 
 test('船体とモーターのどちらを強化しても、到達できる水域が伸びる', () => {
-  const reach = (levels: { motor: number; rudder: number; hull: number }) => {
+  const reach = (raised: Partial<Levels>) => {
     let sum = 0
-    for (let seed = 1; seed <= 5; seed++) sum += play(levels, seed, 'casual', 300).distance.toNumber()
+    for (let seed = 1; seed <= 5; seed++)
+      sum += play({ ...initialLevels(), ...raised }, seed, 'casual', 300).distance.toNumber()
     return sum
   }
-  const base = reach(initialLevels())
-  assert(reach({ motor: 1, rudder: 1, hull: 9 }) > base)
-  assert(reach({ motor: 9, rudder: 1, hull: 1 }) > base)
+  const base = reach({})
+  assert(reach({ hull: 9 }) > base)
+  assert(reach({ motor: 9 }) > base)
   assert(reach({ motor: 9, rudder: 9, hull: 9 }) > base * 1.4)
 })
 
 test('全パーツでLv.100万になっても次の1段階の強化差分を表示する', () => {
   for (const l of [1, 10, 75, 500, 1200, 5000, 100000, 1000000]) {
-    for (const part of ['hull', 'motor', 'rudder'] as const) {
+    for (const part of PARTS) {
       const { before, after } = performanceChange(part, l, l + 1)
       assert.notEqual(before, after, part + ' ' + l)
     }

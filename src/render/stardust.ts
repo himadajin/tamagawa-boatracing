@@ -4,6 +4,7 @@ import type { Race } from '../game/race'
 import type { StageId } from '../game/stages'
 import { turbulence } from './drift'
 import type { WakeField } from './hydrodynamics'
+import { nightfall } from './orbits'
 
 // Dust that the sun lights up as the boat flies through it. Both kinds cover
 // what is behind them instead of adding light, so they also read against the
@@ -242,7 +243,7 @@ export class Stardust {
     u.strength.value = mix(from.veil, to.veil, blend)
     u.tint.value.copy(from.tint).lerp(to.tint, blend)
     u.bounce.value.copy(from.bounce).lerp(to.bounce, blend)
-    u.sunColor.value.copy(sunlight)
+    u.sunColor.value.copy(sunlight).multiplyScalar(1 - 0.6 * nightfall(run.place))
     u.sunDirection.value.copy(direction)
     // Keep the phase small, so single precision suffices after many laps.
     u.travel.value = run.flow % (period * 3)

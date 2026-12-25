@@ -1,6 +1,6 @@
 import { utilityHull, SKIFF } from '../src/render/moorings'
 import { stackPoint } from '../src/render/pacific'
-import { SurfaceRing, SHOAL, WHALE_AT, swimming, sounding } from '../src/render/sounding'
+import { PODS, SurfaceRing, SHOAL, swimming, sounding } from '../src/render/sounding'
 import { locate, STAGES } from '../src/game/stages'
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
@@ -140,12 +140,15 @@ test('生き物の潜水後も波紋が少し残り、水域を抜けると完�
   const focus = new SurfaceRing()
   const pacific = at('pacific'),
     ancient = at('ancient')
-  focus.update(locate(pacific + WHALE_AT - 80), 17)
-  const radius = focus.z
-  assert(focus.w > 0.1 && focus.y < -50)
   near(sounding(10).depth, 1)
-  focus.update(locate(pacific + WHALE_AT - 10), 18)
-  assert(focus.w > 0.1 && focus.z > radius)
+  for (const [i, whale] of PODS.entries()) {
+    focus.update(locate(pacific + whale - 80), 17)
+    const radius = focus.z
+    assert(focus.w > 0.1 && focus.y < -50)
+    assert.equal(Math.sign(focus.x), i % 2 ? -1 : 1)
+    focus.update(locate(pacific + whale - 10), 18)
+    assert(focus.w > 0.1 && focus.z > radius)
+  }
   for (const station of SHOAL) {
     focus.update(locate(ancient + station - 10), 33)
     near(swimming(station, 33, 10).depth, 1)

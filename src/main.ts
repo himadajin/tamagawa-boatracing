@@ -5,7 +5,7 @@ import type { Detail } from './render/camera'
 import { GameRenderer } from './render/renderer'
 import { buy, D, format, partName, type Batch } from './game/economy'
 import { freshSave, newRecords, parseSave, settle, Storage, type Save, type Quality } from './game/save'
-import { PART_DATA, type Part } from './game/balance'
+import { evenLevels, PART_DATA, type Part } from './game/balance'
 import { Race } from './game/race'
 import { STAGES } from './game/stages'
 import { Input } from './game/input'
@@ -37,7 +37,7 @@ function trialRun() {
   if (!Number.isInteger(stage) || stage < 1 || stage > STAGES.length) return
   const level = Math.max(1, Math.floor(Number(query.get('level')) || 30))
   const start = STAGES.slice(0, stage - 1).reduce((sum, s) => sum + s.length, 0)
-  const levels = { motor: level, rudder: level, hull: level }
+  const levels = evenLevels(level)
   return new Race(levels, Math.floor(Math.random() * 0x7fffffff), start)
 }
 

@@ -1,6 +1,7 @@
 import { floodMargin } from './shore'
 import type { Group } from 'three'
 import { randomStream } from '../game/math'
+import { lengthOf } from '../game/stages'
 import { Model, PI, TAU, type Vec } from './geometry'
 import { palm, reeds } from './botany'
 import { Grove, pick, type Rand, mineral } from './site'
@@ -233,15 +234,16 @@ export function* floodForest(root: Group, n: number) {
 }
 
 export function* oxbow(region: Region) {
+  const end = lengthOf('amazon')
   const r = randomStream(6631),
     trees = new Grove(r),
     mist = new Drift(r)
   const islet = new Model()
-  islet.rock(0x41352b, [6, -4.1, -783], [334, 6.64, 142], undefined, 3)
+  islet.rock(0x41352b, [6, -4.1, -183 - end], [334, 6.64, 142], undefined, 3)
   for (let j = 0; j < 69; j++) {
     yield
     const x = (r() - 0.5) * 436,
-      z = -685 - 67 * r()
+      z = -85 - end - 67 * r()
     trees.tree(x, 0, z, 14 + r() * 31, false, pick(r, canopy))
     if (j % 4 === 0) mist.puff([x, 1.94, z + 8], [3.41, 4.44, -2.91], [81, 15], 15, 1.53, 0xb9c5ac, 0.21, 3)
   }
@@ -251,4 +253,5 @@ export function* oxbow(region: Region) {
   trees.build(region.root)
   mist.build(region.root)
   seabirds(region, 817, 4, -327, 6, 6)
+  seabirds(region, 531, -3, -846, 7.2, 8)
 }

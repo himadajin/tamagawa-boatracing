@@ -3,7 +3,7 @@ import test from 'node:test'
 import { D } from '../src/game/economy'
 import { Race, type Result } from '../src/game/race'
 import { freshSave, parseSave, settle, newRecords, titles } from '../src/game/save'
-import { RACE } from '../src/game/balance'
+import { evenLevels, RACE } from '../src/game/balance'
 
 const results: Result = {
   cash: new D('3.41e2394'),
@@ -18,7 +18,7 @@ const results: Result = {
 }
 test('巨大な記録、称号、各種設定と装備をJSONで往復する', () => {
   const save = freshSave()
-  save.levels = { motor: 1024, rudder: 124, hull: 948 }
+  save.levels = { motor: 1024, rudder: 124, hull: 948, tank: 77 }
   save.settings.quality = 'low'
   save.settings.muteMusic = true
   save.settings.sensitivity = 1.5
@@ -38,7 +38,7 @@ test('巨大な記録、称号、各種設定と装備をJSONで往復する', (
 test('極端なレベルでも出走直後に作ったセーブを次回読み込める', () => {
   const save = freshSave()
   const level = 1e14
-  save.levels = { motor: level, rudder: level, hull: level }
+  save.levels = evenLevels(level)
   const run = new Race(save.levels)
   for (let i = 0; i < 60; i++) run.step(RACE.step, 0)
   const next = settle(save, run.result())
@@ -116,4 +116,15 @@ test('称号は到達水域だけで決まり、表示中の称号は一覧で�
     assert.equal(earned.length, count)
     assert.equal(earned.at(-1)?.name, name)
   }
+})
+
+test('燃料タンクが加わる前のセーブは、ほかの強化を保ったままLv.1のタンクで始まる', () => {
+  const old = JSON.parse(JSON.stringify(freshSave()))
+  old.levels = { motor: 12, rudder: 9, hull: 24 }
+  old.cash = '34567890'
+  const save = parseSave(JSON.stringify(old))
+  assert.deepEqual(save.levels, { motor: 12, rudder: 9, hull: 24, tank: 1 })
+  assert(new D(save.cash).eq(34567890))
+  old.levels.tank = 0
+  assert.throws(() => parseSave(JSON.stringify(old)))
 })

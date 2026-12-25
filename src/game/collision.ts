@@ -12,6 +12,7 @@ import {
 import type { Boat } from './boat'
 import type { Stats } from './economy'
 import { clamp, mix, smooth } from './math'
+import { toughness } from './stages'
 
 // Intersection of a swept point with an expanded box. X and Z must overlap at the SAME time.
 export function swept(x1: number, z1: number, x2: number, z2: number, rx: number, rz: number) {
@@ -40,7 +41,7 @@ export function swept(x1: number, z1: number, x2: number, z2: number, rx: number
 
 /** Hardness of one obstacle in a given waterway, including earlier damage. */
 export const hardness = (e: Entity, area: number) =>
-  SHIPS[e.kind as Obstacle].armor * COLLISION.growth ** area * e.wear
+  SHIPS[e.kind as Obstacle].armor * toughness(area) * e.wear
 
 /** What the boat can break at its closing speed. One racer in the first waterway counts as 1. */
 export function impactOf(ship: Boat, e: Entity, stats: Stats) {

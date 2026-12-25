@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { mix, smooth, randomStream } from '../game/math'
+import { lengthOf } from '../game/stages'
 import { Model, TAU, type Vec } from './geometry'
 import { turbulence, Drift } from './drift'
 import { type Rand } from './site'
@@ -264,6 +265,7 @@ export function* packIce(root: T.Group, n: number) {
   glaze(m, root)
 }
 export function* polarSound(region: Region) {
+  const end = lengthOf('ice')
   const m = new Model(),
     r = randomStream(589671),
     haze = new Drift(r)
@@ -272,18 +274,34 @@ export function* polarSound(region: Region) {
     [-94, -517, 49, 27, 73, 0],
     [114, -513, 77, 44, 132, 1],
     [122, -160, 58, 17, 133, 0],
-    [-316, -842, 181, 53, 136, 1],
-    [237, -863, 147, 31, 152, 1],
-    [45, -876, 33, 23, 56, 0],
-    [-63, -754, 28, 17, 44, 0],
+    [-87, -731, 41, 34, 58, 0],
+    [131, -868, 71, 57, 121, 0],
+    // The front of a drifting ice island, too long to see around.
+    [-168, -1107, 117, 49, 262, 1],
+    [97, -1196, 43, 21, 74, 0],
+    [156, -1441, 98, 61, 187, 1],
+    [-103, -1522, 53, 72, 82, 0],
+    [-84, -1748, 47, 26, 97, 0],
+    [118, -1826, 69, 38, 118, 1],
+    [-316, -182 - end, 181, 53, 136, 1],
+    [237, -203 - end, 147, 31, 152, 1],
+    [45, -216 - end, 33, 23, 56, 0],
+    [-63, -94 - end, 28, 17, 44, 0],
   ]) {
     berg(m, r, [x, -0.018, z], [w, h, d], !!tabular)
     yield
   }
   for (let i = 0; i < 24; i++) {
     const x = (r() - 0.5) * 1276
-    berg(m, r, [x, 0, -981 - r() * 117], [41 + r() * 124, 9.3 + r() * 21, 21.37 + r() * 144], true, false)
-    haze.puff([x, 4, -827], [35, 3, -12], [155, 23], 17, 1.37, 0xc9d1d2, 0.09, 2)
+    berg(
+      m,
+      r,
+      [x, 0, -321 - end - r() * 117],
+      [41 + r() * 124, 9.3 + r() * 21, 21.37 + r() * 144],
+      true,
+      false,
+    )
+    haze.puff([x, 4, -167 - end], [35, 3, -12], [155, 23], 17, 1.37, 0xc9d1d2, 0.09, 2)
   }
 
   yield
@@ -291,8 +309,8 @@ export function* polarSound(region: Region) {
   haze.build(region.root)
 
   yield
-  yield* peninsula(region.root, 1031, 2.146, 178)
+  yield* peninsula(region.root, end + 371, 2.146, 178)
 
   yield
-  yield* peninsula(region.root, 1461, 17.791, 342)
+  yield* peninsula(region.root, end + 801, 17.791, 342)
 }

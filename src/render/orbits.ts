@@ -1,6 +1,6 @@
 import { equatorial, galacticPole } from './catalog'
 import { Vector3, Vector4, MathUtils } from 'three'
-import { clamp, smooth } from '../game/math'
+import { clamp, mix, smooth } from '../game/math'
 import type { Place } from '../game/stages'
 
 // Project exact directions from the indicated observing stations. The playable
@@ -74,6 +74,12 @@ export const station = {
   },
   abyss: { value: black },
   discPole: { value: axis(black, 13.8, -9.7) },
+  /** Sunlight on the earth. The boat outruns its rotation and flies from day into night. */
+  daybreak: { value: new Vector3(0, 1, 0) },
+  /** Apparent size of the black hole, relative to the distance its light paths were solved for. */
+  closeness: { value: 1 },
+  /** Centre of our own galaxy as seen from its edge, in units of its radius. */
+  homeward: { value: new Vector3(-0.13, -0.226, -1.17) },
 }
 
 // In units of each planet's radius: where it stands during its stage, and how
@@ -85,24 +91,42 @@ const berths = {
     past: new Vector3(-1.3, 1.2, -1.9),
   },
 }
+const noon = earth.clone().negate()
+const evening = new Vector3(1, 0, 0).addScaledVector(noon, -noon.x).normalize()
 const place = new Vector3()
-function moor(target: Vector4, berth: (typeof berths)['earth'], away: number, short: number) {
-  place
-    .copy(berth.at)
-    .multiplyScalar(1 + 2.6 * short)
-    .addScaledVector(berth.past, -away)
+function moor(target: Vector4, berth: (typeof berths)['earth'], away: number, reach: number) {
+  place.copy(berth.at).multiplyScalar(reach).addScaledVector(berth.past, -away)
   const distance = place.length()
   target.set(place.x / distance, place.y / distance, place.z / distance, 1 / distance)
 }
-/** Fly over the earth, then on towards Saturn and past it. A planet this large
- * cannot simply dissolve into the stars at the end of its stage. */
+/** How dark the earth below is, from 0 to 1. */
+export function nightfall(p: Place) {
+  if (p.stage.id !== 'galaxy') return 0
+  const progress = p.offset / p.stage.length
+  return smooth((progress - 0.34) / 0.24) * (1 - p.blend)
+}
+/** Fly over the earth into its night, then on towards Saturn, across its rings and past it.
+ * Every station keeps changing on the way. A planet this large cannot simply dissolve
+ * into the stars at the end of its stage. */
 export function voyage(p: Place) {
   const left = p.stage.length - p.offset
   const leave = clamp((260 - left) / 205) ** 2
   const is = (id: string) => Number(p.stage.id === id)
-  moor(station.earth.value, berths.earth, is('galaxy') * leave, 0)
-  const near = is('galaxy') ? clamp((50 - left) / 250) : is('saturn') ? clamp((50 + p.offset) / 250) : 1
-  moor(station.saturn.value, berths.saturn, is('saturn') * leave, (1 - near) ** 2)
+  const progress = (id: string) =>
+    is(id) ? p.offset / p.stage.length : Number(p.index > 0 && p.next.id !== id)
+  moor(station.earth.value, berths.earth, is('galaxy') * leave, 1)
+  // The terminator sweeps across the visible face and leaves a crescent on the side of the sun.
+  const hour = MathUtils.degToRad(mix(16, 121, smooth((progress('galaxy') - 0.04) / 0.72)))
+  station.daybreak.value.copy(noon).multiplyScalar(Math.cos(hour)).addScaledVector(evening, Math.sin(hour))
+  // Come in over the edge of the rings, cross the Cassini Division and descend towards the B ring.
+  const orbit = progress('saturn')
+  const near = is('galaxy') ? 0 : clamp(orbit / 0.43)
+  const reach = 1 + 2.4 * (1 - near) ** 2 - 0.25 * smooth((orbit - 0.4) / 0.5)
+  moor(station.saturn.value, berths.saturn, is('saturn') * leave, reach)
+  station.closeness.value = mix(0.56, 1.5, progress('hole') ** 1.4)
+  const exile = smooth(progress('edge'))
+  station.homeward.value.set(mix(-0.05, -0.2, exile), mix(-0.1, -0.52, exile), mix(-0.82, -1.36, exile))
+  station.spiral.value.x = ((M31.diameter * 0.5) / M31.distance) * mix(0.8, 1.9, exile)
 }
 
 export function visibility(p: Place, id: string) {

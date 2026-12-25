@@ -1,6 +1,7 @@
 import { riverbank } from './shore'
 import type { Group } from 'three'
 import { randomStream } from '../game/math'
+import { lengthOf } from '../game/stages'
 import { Model, PI, group, type Vec } from './geometry'
 import { mineral, masonry, pick, Grove, type Rand } from './site'
 import { palm, reeds } from './botany'
@@ -223,16 +224,19 @@ function felucca(root: Group, s: number) {
 }
 
 export function* giza(region: Region) {
+  const end = lengthOf('nile')
+  // The plateau stands beyond the last bend. Its parts keep their mutual distances.
+  const on = end - 540
   const r = randomStream(8911),
     g = new Model(),
     beds = new Model(),
     back = new Model()
   // A fictional race along the former Nile branch, looking toward the plateau.
-  yield* pyramid(g, r, 117, 28.7, -1115, 230.34, 146.5, 138.5)
-  yield* pyramid(g, r, -136, 39.1, -1435, 215, 143.5, 136.4, true)
-  yield* pyramid(g, r, -333, 40.83, -1705, 103.4, 65, 61)
+  yield* pyramid(g, r, 117, 28.7, -1115 - on, 230.34, 146.5, 138.5)
+  yield* pyramid(g, r, -136, 39.1, -1435 - on, 215, 143.5, 136.4, true)
+  yield* pyramid(g, r, -333, 40.83, -1705 - on, 103.4, 65, 61)
   for (let i = 0; i < 3; i++)
-    yield* pyramid(g, r, 268 + i * 53, 28.72, -1042 - i * 36, 41.92, 26.21, 17.9 + r() * 5)
+    yield* pyramid(g, r, 268 + i * 53, 28.72, -1042 - on - i * 36, 41.92, 26.21, 17.9 + r() * 5)
 
   yield
   // The river turns behind a sediment bar. Continue both banks all the
@@ -244,13 +248,13 @@ export function* giza(region: Region) {
     const mound = Math.max(0, Math.min(1, (d - 749) / 175))
     const slope = mound * mound * (3 - 2 * mound)
     const contour = 2.55 + 25.45 * slope + Math.max(0, Math.min(11.7, (d - 1150) * 0.064))
-    return [x, contour + (0.16 + 4 * slope * (1 - slope)) * (rock + 2 * r() - 1), -d]
+    return [x, contour + (0.16 + 4 * slope * (1 - slope)) * (rock + 2 * r() - 1), -d - on]
   })
   // Ruined masonry on the dry platform provides a scale cue at the foot.
   for (let j = 0; j < 82; j++) {
     if (j % 16 === 0) yield
     const x = -379 + j * 9.31
-    const z = -935 - 22 * sin(0.048 * x) - r() * 51
+    const z = -935 - on - 22 * sin(0.048 * x) - r() * 51
     const w = 4 + r() * 14,
       depth = 6 + r() * 13,
       h = 2.41 + 4.8 * r() ** 2
@@ -263,8 +267,8 @@ export function* giza(region: Region) {
   for (let j = 0; j < 62; j++) {
     if (j % 6 === 0) yield
     const x = -293 + j * 9.8
-    const z = -841 - 31 * sin(0.037 * x) + 38 * r()
-    const height = 3.63 + 4.2 * r() - (z + 800) * 0.187
+    const z = -841 - on - 31 * sin(0.037 * x) + 38 * r()
+    const height = 3.63 + 4.2 * r() - (z + on + 800) * 0.187
     const w = 16.94 + 22.48 * r()
     outcrop(
       beds,
@@ -278,7 +282,7 @@ export function* giza(region: Region) {
   }
   for (const s of sides) {
     yield
-    for (let i = 0; i < 17; i++) {
+    for (let i = 0; i < 17 + on / 48; i++) {
       const z = -89 - i * 48.16,
         x = s * (274 + r() * 65)
       outcrop(beds, r, [x, 2, z], [135, 11 + 31 * r(), 111], pick(r, limestone), 0.61, 0.19)
@@ -287,7 +291,7 @@ export function* giza(region: Region) {
     yield
     const margin = (d: number) => riverbank(s, d) + 3.7
     beds.terrain(0x917653, 139, 11, 2, (u, v) => {
-      const d = 446 + 421 * u,
+      const d = 446 + on + 421 * u,
         x = margin(d)
       return [
         s * (x + v * 142),
@@ -298,7 +302,7 @@ export function* giza(region: Region) {
     yield
     for (let j = 0; j < 42; j++) {
       if (j % 8 === 0) yield
-      const d = 517 + j * 5.747
+      const d = 517 + on + j * 5.747
       const x = s * (margin(d) + 9.87 + 23.48 * r())
       palm(back, r, x, 1.64, -d, 5.1 + 9.38 * r())
       if (j % 3 === 0) village(back, r, x + s * 22, 2.88, -d)
@@ -307,7 +311,7 @@ export function* giza(region: Region) {
 
   yield
   const delta = new Grove(r)
-  const sandbar = (x: number) => -715 - 27 * sin(x * 0.032) - 12 * cos(x * 0.078)
+  const sandbar = (x: number) => -715 - on - 27 * sin(x * 0.032) - 12 * cos(x * 0.078)
   beds.terrain(0x766545, 142, 11, 2, (u, v) => {
     const x = -364 + 718 * u
     return [x, -1.44 + 4.18 * (1 - Math.exp(-v * 19)) + 0.216 * r(), sandbar(x) - 146 * v]
@@ -342,6 +346,10 @@ export function* giza(region: Region) {
     [26, -309, 0.53],
     [-26, -454, -0.449],
     [34, -469, 0.61],
+    [-31, -628, 0.52],
+    [27, -741, -0.57],
+    [-24, -889, -0.48],
+    [33, -1007, 0.55],
   ]) {
     const s = Math.sign(x)
 
@@ -355,4 +363,5 @@ export function* giza(region: Region) {
     })
   }
   seabirds(region, 707, 0, -511, 11.3, 5)
+  seabirds(region, 239, 6, -902, 9.7, 6)
 }

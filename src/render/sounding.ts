@@ -2,8 +2,15 @@ import { Vector4 } from 'three'
 import { smooth } from '../game/math'
 import type { Place } from '../game/stages'
 
-export const WHALE_AT = 374
-export const SHOAL = [163, 451] as const
+/** Stations where an animal waits beside the route. They alternate between starboard and port. */
+export const PODS = [374, 1034] as const
+export const SHOAL = [163, 451, 962, 1438] as const
+export const flank = (index: number) => (index % 2 ? -1 : 1)
+/** The next animal, or the last one while its wake still spreads astern. */
+function closest(stations: readonly number[], offset: number) {
+  const next = stations.findIndex((at) => offset < at + 33)
+  return next < 0 ? stations.length - 1 : next
+}
 
 /** Both the model and its surface disturbance use waterway coordinates.
  * Progress is keyed to the vessel's approach, so an animal can clear the
@@ -19,7 +26,7 @@ export function sounding(distance: number) {
   }
 }
 export function swimming(at: number, t: number, distance: number) {
-  const s = at === SHOAL[0] ? 1 : -1
+  const s = flank(SHOAL.findIndex((station) => station === at))
   return {
     x: s * (17.61 + 1.07 * Math.cos(0.366 * t) - 1.67 * smooth((135 - distance) / 96)),
     z: 6.77 * Math.sin(0.261 * t + at),
@@ -35,13 +42,14 @@ export class SurfaceRing extends Vector4 {
     const { stage, offset } = place
     this.w = 0
     if (stage.id === 'pacific') {
-      const d = WHALE_AT - offset
+      const i = closest(PODS, offset)
+      const d = PODS[i] - offset
       const { x, z, pitch, depth } = sounding(d)
       const release = smooth((94 - d) / 112)
       const amplitude = (0.41 + 0.75 * pitch + 0.23 * depth) * smooth((260 - d) / 134) * smooth((d + 17) / 48)
-      this.set(x - 1.11, z - d + 2.14, 1.36 + 5.71 * release, amplitude)
+      this.set(flank(i) * (x - 1.11), z - d + 2.14, 1.36 + 5.71 * release, amplitude)
     } else if (stage.id === 'ancient') {
-      const at = offset < SHOAL[0] + 33 ? SHOAL[0] : SHOAL[1]
+      const at = SHOAL[closest(SHOAL, offset)]
       const d = at - offset
       const { x, z, rise, depth } = swimming(at, t, d)
       const amplitude = (0.36 + 0.32 * depth) * rise * smooth((d + 17) / 38)

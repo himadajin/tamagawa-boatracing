@@ -1,4 +1,4 @@
-import { FUEL, initialLevels, PARTS, RACE, THROTTLE, type Levels } from '../src/game/balance'
+import { initialLevels, PARTS, RACE, THROTTLE, type Levels } from '../src/game/balance'
 import { D, format, price } from '../src/game/economy'
 import { STAGES } from '../src/game/stages'
 import { Race } from '../src/game/race'
@@ -106,23 +106,25 @@ export function play(levels: Levels, seed: number, mode: string, maxSeconds = 60
     restarts: run.restarts,
     surges: run.surges,
     lifted: lifted / run.elapsed,
-    fuel: fuel / run.elapsed / FUEL.tank,
+    fuel: fuel / run.elapsed / run.stats.tank,
     firstReach,
     firstSmash,
     maxObjects,
   }
 }
-function improve(levels: Levels, wallet: D) {
+export function improve(levels: Levels, wallet: D) {
   const updated = { ...levels }
-  const weights = { motor: 1.42, rudder: 0.7, hull: 1.35 }
+  const weights = { motor: 1.42, rudder: 0.7, hull: 1.35, tank: 0.8 }
   for (let i = 0; i < 10000; i++) {
     const part = PARTS.reduce((a, b) =>
       price(a, updated[a]).div(weights[a]).lt(price(b, updated[b]).div(weights[b])) ? a : b,
     )
-    const cost = price(part, updated[part])
+    // Steps of 2% keep the ratio between the parts and stay quick at high levels.
+    const count = Math.max(1, Math.floor(updated[part] / 50))
+    const cost = price(part, updated[part], count)
     if (cost.gt(wallet)) break
     wallet = wallet.sub(cost)
-    updated[part]++
+    updated[part] += count
   }
   return { updated, wallet }
 }

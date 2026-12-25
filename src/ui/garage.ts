@@ -35,7 +35,7 @@ function partRow(part: Part, save: Save, batch: Batch) {
   const costText = yen(cost, true)
   const countText = (evolves ? '進化' : '強化') + ' +' + format(count, true)
   const levelText = 'Lv.' + format(level, true)
-  const speedUnit = part === 'motor' ? ' km/h' : ''
+  const speedUnit = part === 'motor' ? ' km/h' : part === 'tank' ? ' L' : ''
   const reading = before + after + speedUnit
   return `<div class="part" data-part="${part}">
     <div class="part-icon">${icon(part)}</div>

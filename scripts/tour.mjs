@@ -29,7 +29,7 @@ try {
     game.screen = 'tour'
     game.redraw = false
     game.sound.visibility(true)
-    const levels = { motor: 210, hull: 180, rudder: 115 }
+    const levels = { motor: 210, hull: 180, rudder: 115, tank: 100 }
     const run = (game.run = new Race(levels, 7301))
     game.hud = new Hud(document.querySelector('#ui'), false)
     game.save.settings.quality = 'high'

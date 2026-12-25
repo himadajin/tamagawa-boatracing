@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { EVOLUTIONS, ECONOMY, PART_DATA, RACE, UPGRADES, type Levels, type Part } from './balance'
+import { EVOLUTIONS, ECONOMY, FUEL, PART_DATA, RACE, UPGRADES, type Levels, type Part } from './balance'
 
 Decimal.set({ precision: 36, rounding: Decimal.ROUND_HALF_UP })
 export { Decimal as D }
@@ -60,31 +60,12 @@ export function partName(part: Part, level: number) {
 }
 
 // Differences between rounded cumulative prices make ×10 and 10 singles cost the same.
-const bands = ECONOMY.prices.map(([first, growth]) => ({
-  first,
-  q: new Decimal(growth),
-  start: new Decimal(1),
-  prior: new Decimal(0),
-}))
-for (let i = 1; i < bands.length; i++) {
-  const previous = bands[i - 1],
-    band = bands[i]
-  const ratio = previous.q.pow(band.first - previous.first)
-  band.start = previous.start.mul(ratio)
-  band.prior = previous.prior.add(previous.start.mul(ratio.sub(1)).div(previous.q.sub(1)))
-}
+const { power, shift } = ECONOMY.price
+const curve = (level: number) => new Decimal(level).sub(shift).pow(power)
+const origin = curve(1),
+  first = curve(2).sub(origin)
 function totalPrice(part: Part, level: number) {
-  let i = bands.length - 1
-  while (i > 0 && bands[i].first > level) i--
-  const { first, q, start, prior } = bands[i]
-  return q
-    .pow(level - first)
-    .sub(1)
-    .div(q.sub(1))
-    .mul(start)
-    .add(prior)
-    .mul(PART_DATA[part].cost)
-    .round()
+  return curve(level).sub(origin).div(first).mul(PART_DATA[part].cost).round()
 }
 export function price(part: Part, level: number, count = 1) {
   return totalPrice(part, level + count).sub(totalPrice(part, level))
@@ -141,6 +122,11 @@ export function handling(level: number) {
 export function impact(level: number) {
   return 1 + (level - 1) * UPGRADES.hull.gain + tier(level) ** 2 * UPGRADES.hull.perTierSquared
 }
+/** Fuel capacity in litres. */
+export function capacity(level: number) {
+  const { gain, rate } = UPGRADES.tank
+  return FUEL.tank * (1 + gain * Math.log1p((level - 1) * rate))
+}
 export function performanceText(part: Part, l: number) {
   switch (part) {
     case 'motor':
@@ -149,6 +135,8 @@ export function performanceText(part: Part, l: number) {
       return (handling(l) * 100).toFixed(l < 35 ? 0 : l < 340 ? 1 : 2) + '%'
     case 'hull':
       return format(impact(l) * 10, true)
+    case 'tank':
+      return format(capacity(l), true)
   }
 }
 
@@ -161,12 +149,17 @@ export function performanceChange(part: Part, level: number, to: number) {
     const delta = (handling(to) - handling(level)) * 100
     return { before, after: '+' + Number(delta.toPrecision(2)) + 'pt' }
   }
-  const delta = part === 'hull' ? (impact(to) - impact(level)) * 10 : topSpeed(to) - topSpeed(level)
+  const delta =
+    part === 'hull'
+      ? (impact(to) - impact(level)) * 10
+      : part === 'tank'
+        ? capacity(to) - capacity(level)
+        : topSpeed(to) - topSpeed(level)
   return { before, after: '+' + Number(delta.toPrecision(3)) }
 }
 
 export function capabilities(levels: Levels) {
-  const { motor, hull, rudder } = levels
+  const { motor, hull, rudder, tank } = levels
   const max = topSpeed(motor)
   const turn = handling(rudder)
   const { shockLevel, wakeLevel } = UPGRADES.hull
@@ -174,6 +167,12 @@ export function capabilities(levels: Levels) {
     /** Cruising speed in m/s. */
     cruise: max / 3.6,
     strength: impact(hull),
+    /** Fuel capacity in litres. */
+    tank: capacity(tank),
+    /** Litres lost when an obstacle repels the boat. */
+    spill: FUEL.bump * Math.sqrt(max / RACE.speed),
+    /** Litres per second with the throttle open. */
+    burn: (max / 3.6) * FUEL.perMetre,
     turn,
     /** Seconds to nearly full speed. */
     spoolUp: spoolUp(motor),

@@ -26,7 +26,7 @@ import {
 } from './course'
 import { capabilities, D, type Stats } from './economy'
 import { clamp } from './math'
-import { afloat, locate, ordinal, type Place } from './stages'
+import { afloat, locate, ordinal, toughness, type Place } from './stages'
 
 export type Finish = 'fuel' | 'return' | 'recovered'
 export type Cue =
@@ -71,7 +71,7 @@ export class Race {
   place: Place = locate(0)
   peak = 0
   cash = new D(loot.starting)
-  fuel: number = FUEL.tank
+  fuel: number
   flips = 0
   bumps = 0
   tankers = 0
@@ -98,6 +98,7 @@ export class Race {
   ) {
     this.stats = capabilities(levels)
     this.pace = this.stats.cruise
+    this.fuel = this.stats.tank
     this.sight = clamp(this.pace * RACE.sightSeconds, RACE.sight, RACE.maxSight)
     this.course = new Course(seed)
     this.flow = start
@@ -123,6 +124,10 @@ export class Race {
   /** 1 on water, 0 in space. */
   get afloat() {
     return afloat(this.flow)
+  }
+  /** Below this amount the fuel gauge warns. */
+  get reserve() {
+    return FUEL.low * this.stats.tank
   }
   get drifting() {
     return this.fuel <= 0
@@ -172,8 +177,8 @@ export class Race {
   private refuel(amount: number) {
     // A splash of fuel before the engine has spooled down is not a restart.
     const stalled = this.fuel <= 0 && this.boat.thrust < 0.6
-    this.fuel = Math.min(FUEL.tank, this.fuel + amount)
-    if (this.fuel > FUEL.low + 3) this.low = false
+    this.fuel = Math.min(this.stats.tank, this.fuel + amount)
+    if (this.fuel > this.reserve * 1.2) this.low = false
     if (stalled) {
       this.restarts++
       this.fuel += FUEL.restart / this.restarts
@@ -265,7 +270,7 @@ export class Race {
     this.burst(data.blast ? 'blast' : heavy ? 'explosion' : 'impact', e.x, e.z, heavy ? 49 : 19, 0.6, kind)
     if (big) this.message('タンカー撃破！', '1号艇と接触、タンカーの方が転覆しました。', 4)
     if (isGold(kind)) this.message('大漁ボーナス！', '臨時賞金をお支払いします。', 3)
-    if (data.blast) this.detonate(e, data.blast.radius, data.blast.force * COLLISION.growth ** area)
+    if (data.blast) this.detonate(e, data.blast.radius, data.blast.force * toughness(area))
   }
   private detonate(from: Entity, radius: number, force: number) {
     this.burst('wave', from.x, from.z)
@@ -402,7 +407,7 @@ export class Race {
     }
     this.bumps++
     if (!this.ready) this.charge = Math.max(0, this.charge - SURGE.bump)
-    this.fuel = Math.max(0, this.fuel - FUEL.bump)
+    this.fuel = Math.max(0, this.fuel - this.stats.spill)
     e.wear *= COLLISION.wear
     b.shield = COLLISION.shield + (major ? 0.5 : 0)
     const kept = major ? 0.32 : 0.32 + 0.18 * clamp(ratio)
@@ -488,7 +493,7 @@ export class Race {
     this.earn(loop ? loot.lap : loot.stage, loop ? '周回達成' : this.afloat ? '水域到達' : '宙域到達', true)
     this.message(
       loop ? this.place.lap + 1 + '周目　多摩川ボートレース場' : stage.name,
-      loop ? 'おかえりなさい。次の周回です。' : stage.line,
+      loop ? 'おかえりなさい。この周から、賞金の桁が変わります。' : stage.line,
       loop ? 6 : 4,
       true,
     )
@@ -499,9 +504,9 @@ export class Race {
   /** The engine burns fuel, not the distance. Recovering speed therefore has a price. */
   private consume(dt: number, gas: boolean) {
     if (this.fuel <= 0 || this.boat.surge) return
-    this.fuel = Math.max(0, this.fuel - this.pace * dt * FUEL.perMetre * (gas ? 1 : FUEL.idling))
+    this.fuel = Math.max(0, this.fuel - this.stats.burn * dt * (gas ? 1 : FUEL.idling))
     if (!this.fuel) this.message('燃料切れ', '惰性で進みます。何かを壊せば再始動！', 4)
-    else if (this.fuel < FUEL.low && !this.low) {
+    else if (this.fuel < this.reserve && !this.low) {
       this.low = true
       this.message('燃料残りわずか', '船や障害物を壊すと補給できます。', 2)
     }

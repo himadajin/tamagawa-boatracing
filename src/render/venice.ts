@@ -2,6 +2,7 @@ import { promenade as quayWidth } from './shore'
 import type { Group } from 'three'
 import { RIALTO } from '../game/landmarks'
 import { randomStream } from '../game/math'
+import { lengthOf } from '../game/stages'
 import { Model, PI, TAU, group, type Vec } from './geometry'
 import { masonry, pick, type Rand } from './site'
 import { gondola } from './marine'
@@ -217,6 +218,7 @@ function bricola(m: Model, x: number, z: number, h: number, paint = 0) {
 }
 
 export function* grandCanal(root: Group, n: number) {
+  const bridge = Math.floor(RIALTO.at / 60)
   const r = randomStream(84791 + 61 * n)
   for (const s of sides) {
     const face = group(root)
@@ -224,7 +226,7 @@ export function* grandCanal(root: Group, n: number) {
     const block = new Model(),
       ornament = new Model()
     const edge = quayWidth(n, s)
-    const promenade = n === 4 || n === 5 || n === 6 ? 4.1 : r() > 0.61 ? 2.18 : 0.147
+    const promenade = Math.abs(n - bridge) < 2 ? 4.1 : r() > 0.61 ? 2.18 : 0.147
     block.box(0x988c7d, [edge + 31, 0.076, 0], [62, 1.11, 60])
     block.box(0x5b6351, [edge - 0.018, 0.112, 0], [0.09, 0.287, 60])
     block.box(stone, [edge, 0.597, 0], [0.27, 0.144, 60])
@@ -234,7 +236,7 @@ export function* grandCanal(root: Group, n: number) {
       const end = i === count - 1 ? 30 : -30 + (60 * (i + 1)) / count + (r() - 0.5) * 4.5
       const width = end - start
       const tz = (end + start) * 0.5
-      if (n !== 5 || Math.abs(tz - 14) > 9) {
+      if (n !== bridge || Math.abs(tz - 14) > 9) {
         palazzo(block, ornament, r, edge + promenade + 0.06 + 2.13 * r() ** 3, tz, width - 0.046)
         if (i % 2 === 0) {
           const berth = r() > 0.62 ? 0 : pick(r, [0x386268, 0x994536, 0x4a525a])
@@ -393,17 +395,19 @@ function campanile(m: Model, x: number, z: number) {
   m.orb(0x977042, [x, h + 18.951, z], [0.291, 0.423, 0.29])
 }
 export function* rialtoQuarter(region: Region) {
+  const end = lengthOf('venice')
   rialto(group(region.root, [0, 0, -RIALTO.at], [0, 0.093, 0]))
 
   yield
   const church = new Model()
-  campanile(church, 36, -392)
+  campanile(church, -39, -238)
+  campanile(church, 36, -692)
   const r = randomStream(180)
   // A second bend and the campi across the arm of the lagoon. Low-detail
   // return facades close the vanishing point, far beyond the driving line.
   for (let j = 0; j < 26; j++) {
     const x = (j - 12) * 13.97,
-      z = -747 + Math.sin(j * 0.379) * 61 + 31 * r()
+      z = -207 - end + Math.sin(j * 0.379) * 61 + 31 * r()
     const floors = 3 + Math.floor(r() * 3),
       h = floors * 3.58
     const w = 12.4 + r() * 2.1
@@ -415,10 +419,10 @@ export function* rialtoQuarter(region: Region) {
     if (j % 4 === 0) church.box(wood, [x - 2, h + 1.35, z], [0.64, 3, 0.72])
   }
   for (const side of sides) {
-    church.box(0x756855, [side * 27, 0.67, -604], [11, 1.49, 128])
+    church.box(0x756855, [side * 27, 0.67, -64 - end], [11, 1.49, 128])
     for (let j = 0; j < 6; j++) {
       yield
-      const g = group(region.root, [0, 0, -550 - 19.5 * j])
+      const g = group(region.root, [0, 0, -10 - end - 19.5 * j])
       g.scale.x = side
       const facade = new Model(),
         trim = new Model()
@@ -433,6 +437,11 @@ export function* rialtoQuarter(region: Region) {
     [14.58, -190],
     [-14.79, -349],
     [13.862, -444],
+    [-14.56, -521],
+    [14.83, -737],
+    [-14.37, -806],
+    [-14.71, -823],
+    [14.47, -968],
   ]) {
     yield
     const g = group(region.root, [x, 0, z], [0, z % 2 ? 0.18 : -0.093, 0])

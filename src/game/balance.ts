@@ -1,7 +1,13 @@
-export const PARTS = ['motor', 'rudder', 'hull'] as const
+export const PARTS = ['motor', 'rudder', 'hull', 'tank'] as const
 export type Part = (typeof PARTS)[number]
 export type Levels = Record<Part, number>
-export const initialLevels = (): Levels => ({ motor: 1, rudder: 1, hull: 1 })
+export const evenLevels = (level: number): Levels => ({
+  motor: level,
+  rudder: level,
+  hull: level,
+  tank: level,
+})
+export const initialLevels = () => evenLevels(1)
 
 export const PART_DATA = {
   motor: {
@@ -49,6 +55,21 @@ export const PART_DATA = {
       '次元圧縮艇',
     ],
   },
+  tank: {
+    name: '燃料タンク',
+    cost: 900,
+    effect: '容量',
+    names: [
+      '競艇用タンク',
+      '増設タンク',
+      '耐圧タンク',
+      '液体水素タンク',
+      '極低温タンク',
+      '核燃料タンク',
+      '反物質タンク',
+      '亜空間タンク',
+    ],
+  },
 }
 export const EVOLUTIONS = [1, 10, 25, 50, 100, 200, 500, 1000]
 // Growth coefficients for the physical (non-monetary) part bonuses.
@@ -57,30 +78,28 @@ export const UPGRADES = {
   hull: { gain: 0.09, perTierSquared: 0.3, shockLevel: 25, wakeLevel: 100 },
   // Seconds from a standstill to 95% of the cruising speed.
   motor: { spoolUp: 8, quickest: 1.2, gain: 0.3 },
+  // Fast boats burn more per second. The tank grows ever more slowly, so that no run lasts forever.
+  tank: { gain: 0.55, rate: 0.25 },
 }
 export const ECONOMY = {
-  // Each price band continues from the previous price. Later growth tracks the combined income curve.
-  prices: [
-    [1, 1.361],
-    [20, 1.255],
-    [47, 1.176],
-    [88, 1.132],
-    [165, 1.105],
-  ] as const,
-  lapFactor: 25,
+  // The total price of a level follows a power curve. Exponential prices would end in a wall.
+  // It is much flatter than the income, so that a run about doubles the levels, and a lap does far more.
+  price: { power: 2.6, shift: 0.5 },
+  // The next lap continues where the prizes of the last waterway left off.
+  lapFactor: 2500,
   base: {
     starting: 300,
-    smash: 260,
+    smash: 450,
     chain: 0.2,
     maxChain: 30,
     stage: 900,
-    lap: 50000,
+    lap: 9000,
   },
 }
 export const RACE = {
   distantSpeed: 600,
   // Level at which half of the remaining distance to the asymptote is covered.
-  speedHalf: 60,
+  speedHalf: 20,
   speed: 60,
   boostDuration: 3.15,
   boostSpeed: 1.4,
@@ -111,8 +130,8 @@ export const SLIP = {
 /** The finishing move. Only breaking things charges it, hard ones most of all. */
 export const SURGE = {
   /** Charge for an obstacle that took everything the boat had, and for each link of a chain. */
-  hit: 0.09,
-  link: 0.003,
+  hit: 0.045,
+  link: 0.001,
   /** Charge starts to fade after this many seconds without a break. */
   patience: 4,
   fade: 0.045,
@@ -122,13 +141,15 @@ export const SURGE = {
   prize: 2,
 }
 export const FUEL = {
+  /** Initial capacity in litres. */
   tank: 60,
-  low: 14,
+  /** Share of the tank at which the warning starts. */
+  low: 0.23,
   /** Burnt by the open throttle for every metre the boat would cover at full speed. */
   perMetre: 0.062,
   /** Share still burnt with the throttle closed. */
   idling: 0.15,
-  /** Lost when an obstacle repels the boat. Breaking one never costs fuel. */
+  /** Lost when an obstacle repels the first boat, faster ones lose more. Breaking one never costs fuel. */
   bump: 4,
   /** Share of a wreck's fuel that reaches the tank through a chain. */
   chained: 0.5,
@@ -143,8 +164,9 @@ export const FUEL = {
 export const COLLISION = {
   /** Closing speed (m/s) at which the initial hull can just break one racer. */
   reference: 9.4,
-  /** Every waterway hardens the same obstacle by this ratio. */
-  growth: 1.17,
+  /** The second lap hardens the whole route only a little, so that it starts with easy prey.
+   * Every further lap hardens it by the higher ratio, which keeps the length of a run in check. */
+  lap: { second: 14, further: 45 },
   /** Share of the momentum needed to break an obstacle that the boat loses. */
   cost: 0.75,
   /** Share of the surplus that a wreck carries on into others. */

@@ -1,6 +1,6 @@
 import { D, distance, format } from '../game/economy'
 import { ordinal, STAGES } from '../game/stages'
-import { FUEL, SURGE } from '../game/balance'
+import { SURGE } from '../game/balance'
 import { isGold } from '../game/course'
 import { clamp } from '../game/math'
 import type { GameEvent, Race } from '../game/race'
@@ -259,9 +259,9 @@ export class Hud {
       ? ['↑ キーを押して加速', '← → で操舵　↑ を離すと鋭く曲がる']
       : ['画面に触れて加速', '左右に動かして操舵　離すと鋭く曲がる']
     write(ui.guide, r.started ? turn : go)
-    meter(ui['.fuel i'], r.fuel / FUEL.tank)
-    write(ui['.fuel b'], Math.ceil(r.fuel) + ' / ' + FUEL.tank)
-    ui['.fuel'].classList.toggle('low', r.fuel < FUEL.low)
+    meter(ui['.fuel i'], r.fuel / r.stats.tank)
+    write(ui['.fuel b'], Math.ceil(r.fuel) + ' / ' + Math.round(r.stats.tank))
+    ui['.fuel'].classList.toggle('low', r.fuel < r.reserve)
     const { surge } = r.boat
     meter(ui['.surge i'], surge ? surge / SURGE.seconds : r.charge)
     write(
