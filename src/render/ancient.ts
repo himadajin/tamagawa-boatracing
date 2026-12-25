@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { SHOAL, swimming } from './sounding'
+import { flank, SHOAL, swimming } from './sounding'
+import { lengthOf } from '../game/stages'
 import { randomStream } from '../game/math'
 import { Model, PI, TAU, group, type Vec } from './geometry'
 import { palm } from './botany'
@@ -173,6 +174,7 @@ function elasmosaur(region: Region, at: number, s: number) {
   })
 }
 export function* lostCoast(region: Region) {
+  const end = lengthOf('ancient')
   const r = randomStream(564897),
     m = new Model(),
     green = new Model(),
@@ -182,11 +184,18 @@ export function* lostCoast(region: Region) {
     [124, -176, 82, 46, 132],
     [-112, -353, 78, 87, 171],
     [122, -516, 79, 117, 149],
-    [-157, -702, 109, 81, 127],
-    [-57, -841, 67, 36, 69],
-    [183, -945, 168, 179, 245],
-    [-384, -1170, 298, 227, 256],
-    [46, -1277, 318, 137, 332],
+    [-137, -742, 96, 142, 158],
+    [118, -905, 74, 58, 124],
+    [-109, -1097, 71, 74, 139],
+    [141, -1262, 103, 168, 171],
+    [-126, -1466, 84, 103, 147],
+    [117, -1655, 76, 64, 138],
+    [122, -1836, 79, 117, 149],
+    [-157, -42 - end, 109, 81, 127],
+    [-57, -181 - end, 67, 36, 69],
+    [183, -285 - end, 168, 179, 245],
+    [-384, -510 - end, 298, 227, 256],
+    [46, -617 - end, 318, 137, 332],
   ]) {
     yield
     const s = Math.sign(x)
@@ -200,7 +209,7 @@ export function* lostCoast(region: Region) {
       const crown = h * (0.36 + r() * 0.39)
       outcrop(m, r, [side, -0.41, depth], [width, crown, width * 1.26], pick(r, limestone), 0.37, 0.23)
     }
-    if (z < -800) continue
+    if (z < -140 - end) continue
     yield
     const bx = x - s * w * 1.035
     for (let j = 0; j < 27; j++) {
@@ -234,13 +243,12 @@ export function* lostCoast(region: Region) {
   grove.build(region.root)
   spray.build(region.root)
 
+  for (const [i, at] of SHOAL.entries()) {
+    yield
+    elasmosaur(region, at, flank(i))
+  }
   yield
-  elasmosaur(region, SHOAL[0], 1)
-
-  yield
-  elasmosaur(region, SHOAL[1], -1)
-  yield
-  yield* escarpment(region)
+  yield* escarpment(group(region.root, [0, 0, 660 - end]))
   yield
   thermals(region)
 }

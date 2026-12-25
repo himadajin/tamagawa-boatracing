@@ -57,6 +57,8 @@ try {
   await page.locator('#loading').waitFor({ state: 'detached' })
   await page.evaluate(() => document.fonts.ready)
   assert.equal(await page.evaluate(() => !!window.tamagawa.sound.bgm), false, 'Audio played before input')
+  // The up key opens the throttle. Pausing releases it, so press it again after every resume.
+  const gas = () => page.keyboard.down('ArrowUp')
   const dims = [
     [320, 568],
     [375, 667],
@@ -99,6 +101,7 @@ try {
   await page.locator('#quality').selectOption('auto')
   await page.locator('[data-action="back"].launch').tap()
   await button('出走する').tap()
+  await gas()
   await page.waitForFunction(() => window.tamagawa.run.elapsed > 0.65)
   await shot('mobile-launch')
   if (!apple) {
@@ -153,6 +156,7 @@ try {
   await button('レース実況').tap()
   await page.locator('[data-action="back"].launch').tap()
   await button('再開する').tap()
+  await gas()
   await page.waitForFunction((x) => window.tamagawa.run.elapsed > x + 1.2, elapsed)
   await page.waitForFunction(() => window.tamagawa.run.elapsed > 6.5)
   await shot('mobile-race')
@@ -220,7 +224,12 @@ try {
   await importFile('{"version":77}')
   await page.locator('.toast').waitFor()
   assert.equal((await saved()).cash, '0')
-  const mock = { ...exported, cash: '1e31', levels: { motor: 45, hull: 55, rudder: 62, charm: 68 } }
+  const mock = {
+    ...exported,
+    cash: '1e31',
+    bestArea: 12,
+    levels: { motor: 45, hull: 55, rudder: 62, tank: 50 },
+  }
   await importFile(JSON.stringify(mock))
   await button('上書きする').tap()
   await button('ガレージ').tap()
@@ -255,6 +264,16 @@ try {
   assert.equal(await button('×10').getAttribute('aria-pressed'), 'true')
   assert.deepEqual(await saved(), fitted, 'Inspection changed the player inventory')
 
+  // Equipment: only one piece at a time, and it survives a reload with the save.
+  await page.locator('[data-action="gear"]').tap()
+  assert.equal(await page.locator('[data-gear]:not(:disabled)').count(), 3)
+  assert.equal(await page.locator('[data-gear="turbo"]').isDisabled(), true)
+  await page.locator('[data-gear="horn"]').tap()
+  await page.locator('[data-gear="ram"]').tap()
+  assert.equal((await saved()).gear, 'ram')
+  assert.equal(await page.locator('[data-gear][aria-pressed="true"]').count(), 1)
+  await shot('gear')
+  await page.keyboard.press('Escape')
   await page.locator('[data-buy="motor"]').tap()
   assert.equal((await saved()).levels.motor, 55)
   await button('最大').tap()
@@ -263,9 +282,10 @@ try {
     await shot('garage-' + w)
   }
   await size(390, 844)
-  await page.locator('[data-buy="charm"]').tap()
-  assert((await saved()).levels.charm > 68)
+  await page.locator('[data-buy="hull"]').tap()
+  assert((await saved()).levels.hull > 55)
   await button('出走する').tap()
+  await gas()
   await page.waitForFunction(() => window.tamagawa.run.elapsed > 2)
   const metrics = await page.evaluate(async () => {
     const frames = []
@@ -285,9 +305,9 @@ try {
   })
   console.log('High-level run', metrics)
   await shot('mobile-upgraded')
-  await page.waitForFunction(() => window.tamagawa.run.fever > 0, null, { timeout: 42000 })
+  await page.waitForFunction(() => window.tamagawa.run.chain > 2, null, { timeout: 42000 })
   await page.waitForTimeout(380)
-  await shot('fever')
+  await shot('chain')
   await button('一時停止').tap()
   const checkpoint = await saved()
   await page.reload({ waitUntil: 'networkidle' })
@@ -297,7 +317,7 @@ try {
   await button('戦績').tap()
   await shot('records')
   await page.locator('.rank summary').tap()
-  assert.equal(await page.locator('.rank li').count(), 10)
+  assert.equal(await page.locator('.rank li').count(), 7)
   assert.equal(
     await page.locator('.rank .earned b').last().textContent(),
     await page.locator('.rank strong').textContent(),
@@ -322,6 +342,7 @@ try {
   await button('戦績').tap()
   await button('閉じる').tap()
   await button('出走する').tap()
+  await gas()
   await page.waitForFunction(() => window.tamagawa.run.elapsed > 0.15)
   // Simulate a page leaving the foreground. Keep the real renderer, storage and event handlers.
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
@@ -332,6 +353,7 @@ try {
   await page.waitForTimeout(160)
   assert.equal(await page.evaluate(() => window.tamagawa.run.elapsed), time)
   await button('再開する').tap()
+  await gas()
   await page.waitForFunction((t) => window.tamagawa.run.elapsed > t + 0.25, time)
 
   // Request an actual GPU context loss, then restore it if this browser supports the extension.
@@ -349,30 +371,26 @@ try {
     await page.evaluate(() => window.restoreDrawing())
     await page.waitForFunction(() => !document.querySelector('#sea').getContext('webgl2').isContextLost())
     await button('再開する').tap()
+    await gas()
     await page.waitForFunction((t) => window.tamagawa.run.elapsed > t + 0.9, time)
     assert(await page.evaluate(() => window.tamagawa.view.diagnostics().triangles > 5000))
     await shot('recovered')
   }
   await page.evaluate(() => {
+    // The engine stops, then the boat coasts to a halt before the result.
+    window.tamagawa.run.course.entities.length = 0
     window.tamagawa.run.fuel = 0.001
+    window.tamagawa.run.boat.throttle = 0.2
   })
   await page.locator('.result').waitFor()
   assert.equal(await page.locator('.reason').innerText(), '燃料切れ')
   assert.equal((await saved()).runs, pauseCredit.runs)
-  await button('再出走').tap()
-  await page.waitForFunction(() => window.tamagawa.run.elapsed > 0.15)
-  await page.evaluate(() => {
-    window.tamagawa.run.boat.integrity = 0
-  })
-  await page.locator('.result').waitFor()
-  assert.equal(await page.locator('.reason').innerText(), '船体大破')
-  assert.equal((await saved()).runs, 4)
   if (!compact) {
     // Stress the mixed-width Japanese units and the scientific notation fallback.
     for (const l of [500, 1234, 1900, 82315, 27011842]) {
       await page.evaluate((level) => {
         const game = window.tamagawa
-        game.save.levels = { motor: level, hull: level, charm: level, rudder: level }
+        game.save.levels = { motor: level, hull: level, rudder: level, tank: level }
         game.save.cash = level === 500 ? '9.354e69' : level === 1234 ? '4.5678e56' : '9.999e6157926'
         game.show('garage')
         game.view.rebuild(game.save.levels)
@@ -391,7 +409,7 @@ try {
   console.log('Graphics context recovery', canLose ? 'passed' : 'extension unavailable')
   assert.deepEqual(warnings, [])
   console.log(
-    'Passed: mobile UI, steering, audio decode, settings, garage, rewards, persisted state, three endings, no browser errors',
+    'Passed: mobile UI, steering, audio decode, settings, garage, rewards, persisted state, both endings, no browser errors',
   )
 } finally {
   await close()

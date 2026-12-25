@@ -1,7 +1,13 @@
-export const PARTS = ['motor', 'rudder', 'hull', 'charm'] as const
+export const PARTS = ['motor', 'rudder', 'hull', 'tank'] as const
 export type Part = (typeof PARTS)[number]
 export type Levels = Record<Part, number>
-export const initialLevels = (): Levels => ({ motor: 1, rudder: 1, hull: 1, charm: 1 })
+export const evenLevels = (level: number): Levels => ({
+  motor: level,
+  rudder: level,
+  hull: level,
+  tank: level,
+})
+export const initialLevels = () => evenLevels(1)
 
 export const PART_DATA = {
   motor: {
@@ -49,19 +55,19 @@ export const PART_DATA = {
       '次元圧縮艇',
     ],
   },
-  charm: {
-    name: 'アクセサリー',
-    cost: 1150,
-    effect: '賞金',
+  tank: {
+    name: '燃料タンク',
+    cost: 900,
+    effect: '容量',
     names: [
-      'お守り',
-      '招き猫',
-      '黄金の招き猫',
-      '巨大マグネット',
-      '重力吸引装置',
-      'ブラックホール',
-      '銀河の招き猫',
-      '無限大明神',
+      '競艇用タンク',
+      '増設タンク',
+      '耐圧タンク',
+      '液体水素タンク',
+      '極低温タンク',
+      '核燃料タンク',
+      '反物質タンク',
+      '亜空間タンク',
     ],
   },
 }
@@ -69,84 +75,109 @@ export const EVOLUTIONS = [1, 10, 25, 50, 100, 200, 500, 1000]
 // Growth coefficients for the physical (non-monetary) part bonuses.
 export const UPGRADES = {
   rudder: { base: 0.09, gain: 0.38, perEvolution: 0.105, grip: 6.8, lateral: 5.5 },
-  hull: { gain: 0.154, perTierSquared: 0.47, shockLevel: 25, wakeLevel: 100 },
-  motor: { initialAcceleration: 0.86, accelerationGain: 0.32, perEvolution: 0.2, maxGain: 3.2 },
-  charm: {
-    magnet: 1.04,
-    magnetGain: 0.075,
-    magnetPerEvolution: 0.73,
-    pickup: 1.36,
-    pickupGain: 0.041,
-    pickupPerEvolution: 0.24,
-    maxPickupGain: 2.35,
-  },
+  hull: { gain: 0.09, perTierSquared: 0.3, shockLevel: 25, wakeLevel: 100 },
+  // Seconds from a standstill to 95% of the cruising speed.
+  motor: { spoolUp: 8, quickest: 1.2, gain: 0.3 },
+  // Fast boats burn more per second. The tank grows ever more slowly, so that no run lasts forever.
+  tank: { gain: 0.55, rate: 0.25 },
 }
 export const ECONOMY = {
-  // Each price band continues from the previous price. Later growth tracks the combined income curve.
-  prices: [
-    [1, 1.361],
-    [20, 1.255],
-    [47, 1.176],
-    [88, 1.132],
-    [165, 1.105],
-  ] as const,
-  speedGrowth: 1.082,
-  speedEvolution: 1.34,
-  incomeGrowth: 1.063,
-  incomeEvolution: 1.38,
-  speedExponent: 0.57,
-  lapFactor: 25,
+  // The total price of a level follows a power curve. Exponential prices would end in a wall.
+  // It is much flatter than the income, so that a run about doubles the levels, and a lap does far more.
+  price: { power: 2.6, shift: 0.5 },
+  // The next lap continues where the prizes of the last waterway left off.
+  lapFactor: 2500,
   base: {
     starting: 300,
-    distance: 84,
-    coin: 31,
-    crown: 143,
-    fuel: 140,
-    boost: 145,
-    double: 180,
-    fever: 270,
-    pass: 73,
-    near: 215,
-    crash: 205,
-    chain: 290,
-    jump: 500,
-    drift: 85,
-    stage: 1200,
-    record: 610,
-    lap: 50000,
+    smash: 450,
+    chain: 0.2,
+    maxChain: 30,
+    stage: 900,
+    lap: 9000,
   },
 }
 export const RACE = {
-  fuel: 60,
-  tank: 60,
-  fuelCan: 7,
-  refuelOnStage: 3.5,
-  refuelOnCrash: 0.22,
+  distantSpeed: 600,
+  // Level at which half of the remaining distance to the asymptote is covered.
+  speedHalf: 20,
+  speed: 60,
   boostDuration: 3.15,
-  boostSpeed: 1.68,
-  doubleDuration: 9,
-  feverDuration: 6.5,
-  feverMaxDuration: 13.5,
-  feverCooldown: 8,
-  feverPayout: 10,
-  feverSpeed: 3,
-  comboWindow: 2.65,
-  comboRamp: 0.006,
-  maxComboMultiplier: 2.3,
-  speed: 80,
-  distanceInterval: 16,
-  scroll: 16,
-  maxScroll: 62,
+  boostSpeed: 1.4,
   step: 1 / 60,
+  // Placement distance. Faster boats see further ahead, for a similar reaction time.
   sight: 210,
+  maxSight: 420,
+  sightSeconds: 3.4,
 }
-export const MILESTONES = [
-  [100, '100 km/h 突破', '1号艇、水しぶきが一段と高くなりました。'],
-  [300, '300 km/h 突破', 'まもなく新幹線を追い越します。'],
-  [500, '高速走行モード', '1号艇、すでに場内から姿が見えません。'],
-  [1225, '音速突破', '1号艇、ただいま音速を突破しております。'],
-  [10000, 'プラズマ発生', '航跡の発光は正常です。'],
-  [40000, '大気圏離脱', 'まもなく大気圏の外に出ます。'],
-  [1079252849, '光速到達', 'ただいま場内時計が止まっております。'],
-  [1079252850, '超空間航行', '写真判定の結果が先に届きました。'],
-] as const
+export const THROTTLE = {
+  /** Sideways authority with the throttle open and after lifting off. The hull only bites when it slows. */
+  open: 0.42,
+  lifted: 1.5,
+  /** How quickly the hull changes between the two, per second. */
+  bite: 5,
+}
+/** Small gains for skilful steering. They lift the speed limit a little for a moment. */
+export const SLIP = {
+  near: 0.05,
+  /** Gained per second of turning with the throttle closed, once it opens again. */
+  turn: 0.2,
+  shortest: 0.3,
+  most: 0.12,
+  /** Highest excess over the cruising speed, and how fast it fades per second. */
+  limit: 0.1,
+  fade: 0.035,
+}
+/** The finishing move. Only breaking things charges it, hard ones most of all. */
+export const SURGE = {
+  /** Charge for an obstacle that took everything the boat had, and for each link of a chain. */
+  hit: 0.045,
+  link: 0.001,
+  /** Charge starts to fade after this many seconds without a break. */
+  patience: 4,
+  fade: 0.045,
+  bump: 0.2,
+  seconds: 8,
+  speed: 1.3,
+  prize: 2,
+}
+export const FUEL = {
+  /** Initial capacity in litres. */
+  tank: 60,
+  /** Share of the tank at which the warning starts. */
+  low: 0.23,
+  /** Burnt by the open throttle for every metre the boat would cover at full speed. */
+  perMetre: 0.062,
+  /** Share still burnt with the throttle closed. */
+  idling: 0.15,
+  /** Lost when an obstacle repels the first boat, faster ones lose more. Breaking one never costs fuel. */
+  bump: 4,
+  /** Share of a wreck's fuel that reaches the tank through a chain. */
+  chained: 0.5,
+  /** Extra fuel for the first restart of a run. Shared out over later ones. */
+  restart: 8,
+  /** Drag after the engine stops, as a share of the cruising speed per second. */
+  drag: 0.33,
+  friction: 0.055,
+  /** The run ends once the drifting boat is slower than this, in m/s. */
+  halt: 1.4,
+}
+export const COLLISION = {
+  /** Closing speed (m/s) at which the initial hull can just break one racer. */
+  reference: 9.4,
+  /** The second lap hardens the whole route only a little, so that it starts with easy prey.
+   * Every further lap hardens it by the higher ratio, which keeps the length of a run in check. */
+  lap: { second: 14, further: 45 },
+  /** Share of the momentum needed to break an obstacle that the boat loses. */
+  cost: 0.75,
+  /** Share of the surplus that a wreck carries on into others. */
+  transfer: 0.6,
+  /** A falling ship crushes its surroundings with its own weight, as a share of its hardness. */
+  weight: 0.4,
+  /** A repelled obstacle keeps this share of its hardness. */
+  wear: 0.6,
+  shield: 0.85,
+  minimum: 0.3,
+  /** Radius and strength of a landing, relative to a head-on hit. */
+  landing: 5.2,
+  splash: 0.5,
+}

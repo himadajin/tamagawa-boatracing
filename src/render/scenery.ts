@@ -17,7 +17,7 @@ import { floodForest, oxbow } from './amazon'
 import { niagara } from './niagara'
 import { packIce, polarSound } from './ice'
 import { bermuda } from './squall'
-import { geostationary, debris } from './orbitalDebris'
+import { geostationary } from './orbitalDebris'
 import { fissure, lavaBanks } from './volcano'
 import { lostCoast } from './ancient'
 import { openPacific } from './pacific'
@@ -59,7 +59,6 @@ const landmarks: Partial<Record<StageId, LandmarkBuilder>> = {
   ancient: lostCoast,
   lava: fissure,
   galaxy: geostationary,
-  saturn: debris,
 }
 
 // A generator yields only at complete structural boundaries. Generator state

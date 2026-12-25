@@ -5,14 +5,14 @@ import { Drop } from './drop'
 import { Vector2, Vector4 } from 'three'
 import { clamp, mix, smooth } from '../game/math'
 import { type Entity, isBoat, isObstacle, isTanker, SHIPS } from '../game/course'
-import { crestDistance, swellHeight, type Place } from '../game/stages'
+import { crestDistance, dryPassage, swellHeight, type Place } from '../game/stages'
 import type { Race } from '../game/race'
 import { WEATHER } from './weather'
 
 // Heading and the origin of the two diverging crests are shared by the
 // floating hull, the water mesh, the CPU draft sampler and airborne spray.
 export const driftAngle = (e: Entity) => clamp(e.vx * (isTanker(e.kind) ? 0.009 : 0.029), -0.23, 0.23)
-export const wakeOrigin = (halfLength: number) => Math.max(0, 0.93 * halfLength - 1.46)
+const wakeOrigin = (halfLength: number) => Math.max(0, 0.93 * halfLength - 1.46)
 
 // At the transom the water inherits the heading of the keel. Farther
 // astern the previously emitted wake stays fixed in world coordinates
@@ -55,9 +55,13 @@ export class WakeField {
   private sources: (Entity | undefined)[] = []
   count = 1
   wind = 0
+  /** Distances ahead between which there is no water. */
+  readonly gap = new Vector2(1e4, 1e4)
   crest = 1e4
   readonly spectrum = new WaveSpectrum()
   prepare(place: Place, time: number, travel: number, run: Race | null, low: boolean) {
+    const { from, to } = dryPassage(travel)
+    this.gap.set(from, to)
     this.transit.set(0, 0, 0, 0)
     this.track.update(run, travel)
     this.crest = crestDistance(place)
@@ -109,7 +113,19 @@ export class WakeField {
     return plane
   }
 
+  /** Share of the liquid that is lava. It does not cool down before it ends in space. */
+  molten({ stage, next, offset, blend }: Place) {
+    if (stage.id === 'lava' || (stage.id === 'galaxy' && offset < 20)) return 1
+    return next.id === 'lava' ? blend : 0
+  }
+  /** 1 where there is water at the given distance ahead, 0 in space. */
+  afloat(ahead: number) {
+    return Math.max(1 - smooth((ahead - this.gap.x + 4) / 4), smooth((ahead - this.gap.y) / 4))
+  }
+
   height(x: number, z: number, withWakes = false, ignore?: Entity) {
+    const wet = this.afloat(-z)
+    if (!wet) return 0
     const windSea = this.spectrum.height(x, z)
     let h = this.drop.water(z) + swellHeight(this.crest, -z, x) + windSea
     const ship = this.transit
@@ -134,7 +150,7 @@ export class WakeField {
           Math.exp(-aft * 0.076 - 1.58 * (Math.sqrt(d * d + 0.015625) - 0.125)) *
           Math.cos(4.6 * d)
       }
-    return h
+    return h * wet
   }
 }
 

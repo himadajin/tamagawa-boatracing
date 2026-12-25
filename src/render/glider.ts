@@ -8,7 +8,7 @@ const umber = 0x50433a,
   down = 0x766758,
   keratin = 0x916949,
   skin = 0x694e41
-export const SPAN = 5.76
+const SPAN = 5.76
 const joint = 0.111
 // Shoulder, elbow, wrist, extended fourth finger, distal phalanges.
 // Chord narrows outboard of the wrist and the trailing edge tucks into the leg.
@@ -108,4 +108,7 @@ export function thermals(region: Region) {
   glider(region, 213, -1.62, 22.04, 18.94, 1, 0.862)
   glider(region, 413, 2.849, 23.63, 15.87, -1, 1)
   glider(region, 464, -1.584, 17.96, 23.74, -1, 0.761)
+  glider(region, 1012, 0.417, 21.7, 14.61, 1, 0.984)
+  glider(region, 1064, 2.36, 18.9, 21.33, 1, 0.803)
+  glider(region, 1571, -0.733, 22.8, 17.12, -1, 0.927)
 }

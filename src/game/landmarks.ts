@@ -44,8 +44,8 @@ export const CANAL = [
 export const RAINBOW = { at: 455, length: 798, span: 570, height: 126, clearance: 52, axis: 53, yaw: -0.138 }
 // About 2.98 km from the centre of the main span to the communications tower.
 export const SHIBA = { range: 2980, east: 77, height: 333, footing: 80, main: 150, top: 250, mast: 270 }
-export const RIALTO = { at: 316, span: 28, rise: 7.5, width: 22 }
-export const SUEZ = { at: 498, span: 404, height: 154, clearance: 70, width: 313, axis: 121 }
+export const RIALTO = { at: 616, span: 28, rise: 7.5, width: 22 }
+export const SUEZ = { at: 918, span: 404, height: 154, clearance: 70, width: 313, axis: 121 }
 export const FALLS = { brink: 86, rapid: 326, height: 57, crest: 670 }
 
 // Short-sea container ship. Operational draft depends on the cargo load.

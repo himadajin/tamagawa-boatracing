@@ -2,14 +2,14 @@ import * as T from 'three'
 import { distantRacer } from './boat'
 import { Fleet } from './fleet'
 import { REFLECTED_RACER } from './visibility'
-import { breccia } from './orbitalDebris'
+import { breccia } from './asteroids'
 import { iceSkin } from './ice'
 import {
   GATE_OFFSET,
   type Item,
+  type Kind,
   type Entity,
   entity,
-  isCoin,
   isObstacle,
   isTanker,
   SHIPS,
@@ -19,13 +19,19 @@ import { driftAngle, type WakeField } from './hydrodynamics'
 import { smooth } from '../game/math'
 import { Model, PI, TAU } from './geometry'
 import { surfaceMaterial } from './materials'
-import { trainingRamp, fuelCan } from './equipment'
-import { coinModel } from './token'
+import { Beacons } from './beacon'
+import { trainingRamp } from './equipment'
 import { container, deckLoad, liquidTank } from './marine'
+import { coreScale } from './wreckage'
 import { vessel } from './vessels'
 
-const white = 0xfff9e1
-function pickup(kind: Item) {
+const styled: Kind[] = ['fishing', 'lantern', 'gondola', 'log', 'buoy', 'skiff', 'container', 'barge']
+/** A hull that was run into without breaking rolls from side to side for a while. */
+function rocking(e: Entity) {
+  const t = e.age - e.jolt
+  return t > 2.5 ? 0 : 0.34 * Math.sin(t * 7.4) * Math.exp(-1.7 * t) * (e.id % 2 ? 1 : -1)
+}
+function installation(kind: Item) {
   const m = new Model()
   if (kind === 'ramp') {
     trainingRamp(m)
@@ -45,33 +51,6 @@ function pickup(kind: Item) {
           [0, -s * 0.58, 0],
         )
       }
-  } else if (kind === 'fuel') {
-    fuelCan(m)
-  } else {
-    const doubled = kind === 'double'
-    m.cylinder(doubled ? 0x4b475b : 0x833a21, [0, 0, 0], 0.666, 0.666, 0.19, [PI / 2, 0, 0], 8)
-    m.torus(doubled ? 0xa49bb8 : 0xb18e57, [0, 0, 0.104], 0.549, 0.054, undefined, TAU, 8)
-    if (doubled) {
-      for (const s of [-1, 1]) m.box(white, [-0.207, 0, 0.114], [0.41, 0.081, 0.061], [0, 0, (s * PI) / 4])
-      for (let i = 0; i < 3; i++) m.box(white, [0.16, 0.234 - i * 0.234, 0.112], [0.267, 0.084, 0.042])
-      for (const s of [-1, 1])
-        m.box(white, [0.248 * s * 0.414 + 0.16, 0.124 * s, 0.112], [0.075, 0.269, 0.043])
-    } else {
-      m.box(white, [-0.08, 0.162, 0.141], [0.084, 0.405, 0.073], [0, 0, -0.62])
-      m.box(white, [0.082, -0.161, 0.141], [0.084, 0.405, 0.073], [0, 0, -0.62])
-      m.box(white, [0, 0, 0.147], [0.377, 0.087, 0.068])
-      for (let j = 0; j < 9; j++) {
-        const a = (j * TAU) / 9
-        m.rod(
-          0xdecdac,
-          [0.44 * Math.cos(a), 0.44 * Math.sin(a), 0.094],
-          [0.44 * Math.cos(a), 0.44 * Math.sin(a), 0.133],
-          0.031,
-          0.031,
-          6,
-        )
-      }
-    }
   }
   return m.geometry()
 }
@@ -120,6 +99,7 @@ class Batch {
 }
 export class Traffic {
   root = new T.Group()
+  private beacons = new Beacons()
   private close?: Fleet
   prepareFleet(boat?: ConstructorParameters<typeof Fleet>[0]) {
     if (this.close) return
@@ -150,6 +130,7 @@ export class Traffic {
   private prepared = new WeakSet<T.Material>()
   private sighted = new WeakSet<Entity>()
   constructor(private provision: (mesh: T.InstancedMesh) => void) {
+    this.root.add(this.beacons.root)
     this.cargo = new Batch(this.root, container(), this.ships, 160)
     // Enable instanced tinting before precompilation, even with an empty hold.
     this.tanks = new Batch(this.root, liquidTank(), this.ships, 160)
@@ -160,20 +141,14 @@ export class Traffic {
   }
 
   prepareStart() {
-    this.batch(entity('coin', 0, 0))
     this.batch(entity('boost', 0, 0))
     for (let lane = 1; lane <= 5; lane++) this.batch(entity('racer', 0, 0, lane, lane))
   }
 
   private batch(e: Entity, far = false, secondary = false) {
-    const varied =
-      isTanker(e.kind) ||
-      e.kind === 'fishing' ||
-      e.kind === 'lantern' ||
-      e.kind === 'gondola' ||
-      e.kind === 'log'
+    const varied = isTanker(e.kind) || styled.includes(e.kind)
     const style = varied ? e.id % 3 : 0
-    const compact = far && (isCoin(e.kind) || e.kind === 'racer' || e.kind === 'gold')
+    const compact = far && (e.kind === 'racer' || e.kind === 'gold')
     const name = varied
       ? e.kind + style
       : e.kind === 'racer' || e.kind === 'meteor' || e.kind === 'iceberg'
@@ -188,18 +163,12 @@ export class Traffic {
         this.batches.set(key, proxy)
         return proxy
       }
-      if (isCoin(e.kind)) {
-        const { near, far: distant, material } = coinModel(e.kind === 'crown')
-        this.batches.set(name, new Batch(this.root, near, material, 460))
-        this.batches.set(name + '-far', new Batch(this.root, distant, material, 460))
-        return this.batches.get(key)!
-      }
       const ship = isObstacle(e.kind)
       const geo = compact
         ? distantRacer(e.kind === 'gold' ? 6 : e.lane)
         : isObstacle(e.kind)
           ? vessel(e.kind, e.lane, style)
-          : pickup(e.kind)
+          : installation(e.kind)
       this.batches.set(
         key,
         new Batch(
@@ -245,24 +214,30 @@ export class Traffic {
       mesh.setMatrixAt(mesh.count++, item.transform)
     }
   }
-  update(r: Race, low: boolean, field: WakeField, camera: T.PerspectiveCamera, pixels: number) {
+  update(
+    r: Race,
+    low: boolean,
+    field: WakeField,
+    camera: T.PerspectiveCamera,
+    pixels: number,
+    reduced: boolean,
+  ) {
+    this.beacons.begin(pixels)
     for (const b of this.batches.values()) b.mesh.count = 0
     if (this.close) this.close.mesh.count = 0
     this.cargo.mesh.count = this.tanks.mesh.count = this.posts.mesh.count = 0
-    const t = r.elapsed
     const frustum = 1 / camera.projectionMatrix.elements[0]
     const focal = 0.5 * pixels * camera.projectionMatrix.elements[5]
     const nearHull = low ? 17 : Math.max(31, focal * 0.032)
-    const nearCoin = low ? 7 : Math.max(10, focal * 0.012)
     const cockpit = low ? 0 : Math.max(10, focal * 0.0107)
+    // New hulls are provisioned between the placement and the render limit.
+    const horizon = (r.sight - 37) * (low ? 0.67 : 1)
     let provisioned = false
     for (const e of r.course.entities) {
       const k = e.kind,
         x = e.x,
-        z = -e.z,
-        phase = t * 3.2 + e.id * 4.6
-      const coin = isCoin(k)
-      if (z < -(low ? 116 : 173)) {
+        z = -e.z
+      if (z < -horizon) {
         // The course generator sees at least 37 m beyond the render limit.
         // Provision at most one new hull per frame, then warm its instanced
         // shader independently of the matching non-instanced dockside ship.
@@ -278,31 +253,34 @@ export class Traffic {
         }
         continue
       }
-      if (z > (isTanker(k) ? 23 : 11) || (coin && z < -(low ? 58 : 92))) continue
+      if (z > (isTanker(k) ? 23 : k === 'barge' ? 15 : 11)) continue
       if (k === 'ramp' && e.lane > 1) continue
       if (k === 'pier') continue
       // An InstancedMesh has a single bounding volume. Cull individual
       // instances conservatively, allowing for a rolling hull and its reflection.
-      const extent = isObstacle(k) ? Math.hypot(SHIPS[k].length, SHIPS[k].width) : coin ? 0.25 : 3.1
+      const extent = isObstacle(k) ? Math.hypot(SHIPS[k].length, SHIPS[k].width) : 3.1
       const tangent = Math.max(0, camera.position.z - z + camera.position.y + extent) * frustum
       if (!e.flight && Math.abs(x - camera.position.x) > tangent + extent + 1.15) continue
-      const ocean =
-        coin && e.lane === 4 && field.drop.active ? field.drop.reward(z, r.pace) : field.height(x, z)
+      const ocean = field.height(x, z)
       // Main, reflection and below-water passes may see the same racer.
       // Only pay for the detailed rig once, when the cockpit is large enough.
       const detailed =
         (k === 'racer' || k === 'gold') &&
         this.close?.available &&
         Math.hypot(x - camera.position.x, camera.position.z - z, e.y - camera.position.y) < cockpit
-      const b = this.batch(e, -z > (coin ? nearCoin : nearHull), detailed)
+      const b = this.batch(e, -z > nearHull, detailed)
       if (isObstacle(k)) {
         const air = e.flight
+        // Nothing stops a wreck in space. It tumbles away and is lost to sight.
+        const adrift = air && field.afloat(e.z) < 0.5
+        const lift = adrift && air > 0.63 ? Math.max(e.y, 3.86 * e.lift + (air - 0.63) * 1.7) : e.y
+        const fade = adrift ? 1 - 0.97 * smooth((air - 0.72) / 0.52) : 1
         if (air && isTanker(k)) {
           this.throwCargo(e, field)
           // Roll away from the impact, lift the transom and keep yaw small.
           // A large yaw rate sweeps a 30 m keel back across the chase lens.
           const arc = Math.sin((Math.PI * air) / 1.26)
-          const sink = smooth((air - 1.03) / 0.23) * 3.75
+          const sink = adrift ? 0 : smooth((air - 1.03) / 0.23) * 3.75
           b.add(
             x,
             e.y + ocean - sink,
@@ -310,13 +288,30 @@ export class Traffic {
             -0.236 * arc,
             air * e.vx * 0.013,
             -Math.sign(e.vx || 1) * air * 2.54,
+            fade,
           )
         } else if (air) {
-          b.add(x, e.y + ocean, z, air * 0.894, air * e.vx * 0.142, air * Math.PI * 1.99)
+          b.add(
+            x,
+            lift + ocean,
+            z,
+            air * 0.894,
+            air * e.vx * 0.142,
+            air * Math.PI * 1.99,
+            fade * coreScale(k),
+          )
         } else {
           const waterline = SHIPS[k]
           const { level, pitch, roll } = field.support(x, z, ocean, waterline.width, waterline.length, e)
-          const ship = b.add(x, e.y + level, z, pitch, -driftAngle(e), roll)
+          const ship = b.add(
+            x,
+            e.y + level,
+            z,
+            pitch,
+            -driftAngle(e),
+            roll + (1 - e.wear) * 0.42 + rocking(e),
+          )
+          if (ship && e.warned) this.beacons.add(e, ship, r, reduced)
           if (ship && isTanker(k)) {
             field.impacts.cargo.stowed(e, ship)
             this.stowCargo(e, ship)
@@ -330,13 +325,8 @@ export class Traffic {
           this.posts.add(x + side * GATE_OFFSET, 0.321 + ocean - 0.18 * flex, z, -1.59 * flex)
         }
       } else if (k === 'ramp') b.add(x, 0.091 + ocean, z)
-      else {
-        const y = e.y + ocean + (coin ? 0.443 : k === 'fuel' ? 0.346 : 0.577) + 0.052 * Math.sin(phase)
-        const size = k === 'crown' ? 1.12 : coin ? 0.846 : k === 'fuel' ? 1 : 0.513
-        const angle = coin ? 0.67 * Math.sin(t * 2.27 + e.id * 0.67) + e.pull * 3.6 : 0.12 * Math.sin(phase)
-        b.add(x, y, z, -0.15, angle, 0.045 * Math.sin(phase), size)
-      }
     }
+    this.beacons.end()
     this.posts.flush()
     this.close?.flush()
     for (const b of this.batches.values()) b.flush()

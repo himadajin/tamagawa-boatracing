@@ -2,10 +2,13 @@ import * as T from 'three'
 import { clamp, mix } from '../game/math'
 import { tier } from '../game/economy'
 import type { Levels } from '../game/balance'
-import { Model, PI, TAU, group, panel, sign, surface, type Vec } from './geometry'
+import { Model, PI, TAU, panel, sign, surface, type Vec } from './geometry'
 import { finishModel, applyDecals } from './materials'
 import { buildDriver, rivalDriver, SUITS, raceNumber } from './driver'
 import { controls } from './controls'
+import type { GearId } from '../game/gear'
+import { fittings } from './fittings'
+import { saddleTanks } from './tanks'
 import { engine, clampBracket, rivalDrive } from './engine'
 export { SUITS }
 
@@ -23,7 +26,7 @@ function beam(z: number) {
 }
 const deck = (z: number) => 0.284 + 0.122 * clamp((-z - 0.33) / 1.415) ** 2 - 0.047 * clamp((z - 0.78) / 0.37)
 const keel = (z: number) => -0.078 + 0.399 * clamp((-z - 0.53) / 1.215) ** 2
-export const FIN = { height: 0.072, chord: 0.26 }
+const FIN = { height: 0.072, chord: 0.26 }
 function planingSurface(body: Model, metal: Model, paint: number, detail: boolean) {
   // Flat planing boards, sealed outer seams and a thin replaceable shoe.
   // These are visible in the garage reflections and on airborne racers.
@@ -358,26 +361,7 @@ function reinforcement(parent: T.Group, body: Model, rail: Model, hull: number, 
   if (hull) finishModel(m, parent, 'carbon')
 }
 
-function badge(parent: T.Group, kit: number) {
-  const m = new Model()
-  // Compact lanyard and engraved brass recovery tag, secured to the coaming.
-  m.hose(
-    0x413030,
-    [
-      [0, 0.055, 0],
-      [0.018, 0.031, 0.011],
-      [0.001, 0.008, 0.031],
-      [-0.024, 0.034, 0.017],
-      [0, 0.055, 0],
-    ],
-    0.0035,
-  )
-  m.round(kit ? 0xbc9958 : 0x7b3729, [0, -0.028, 0.027], [0.062, 0.092, 0.013], 0.005)
-  for (let i = 0; i < Math.min(kit + 1, 7); i++)
-    m.box(silver, [0, 0.001 - i * 0.01, 0.035], [0.035, 0.003, 0.002])
-  finishModel(m, parent, 'alloy')
-}
-export function buildPlayer(levels: Levels, lane = 0) {
+export function buildPlayer(levels: Levels, gear: GearId | null = null, lane = 0) {
   const root = new T.Group(),
     body = new Model(),
     rail = new Model(),
@@ -449,10 +433,10 @@ export function buildPlayer(levels: Levels, lane = 0) {
   const { head, rider } = buildDriver(root, lane)
   const pose = controls(root, rider, SUITS[lane])
   pose(0, 0)
-  const charm = group(root, [-0.375, 0.43, 0.933])
-  badge(charm, tier(levels.charm))
+  saddleTanks(root, tier(levels.tank))
+  if (gear) fittings[gear](root)
   applyDecals(root)
-  return { root, rider, head, charm, prop, leg, pose }
+  return { root, rider, head, prop, leg, pose }
 }
 
 // Same lofts and anatomical envelope as the player at a lower sampling density.

@@ -18,6 +18,10 @@
 
 近くのライバル艇には、1号艇と同じ船外機、操作索、ウェアを使っています。複数の艇が接近しても細部を保てるように、艇ごとの塗色と番号をまとめて指示し、1回で描画します。水面の反射と遠景では、輪郭と色を保った軽いモデルに切り替えます。[他艇の構築](../src/render/fleet.ts)
 
+## 壊れた船の破片
+
+壊したときに飛ぶ破片は、相手の材質に合わせて形と色を変えています。競艇艇や漁船からは樹脂の板、ゴンドラや宝船からは裂けた木材、岩と氷山からは岩と氷の塊が出ます。水上では着水して後ろへ流れ、宇宙では落ちずに散っていきます。爆発するのは燃料を積んだタンカーとはしけだけです。[破片](../src/render/wreckage.ts)
+
 ## 水と光
 
 1. 大きな波は水域ごとに波長、向き、高さを変えます。船体と水面は同じ波の位相と移動船の引き波を参照します。小さなさざ波は周波数から合成し、遠くでは画素内で平均します。[波](../src/render/spectrum.ts)と[細波](../src/render/capillary.ts)
@@ -30,7 +34,7 @@
 
 ## 20水域を走る
 
-各画像はブラウザで動かしたゲームの縦画面です。比較撮影では乱数を固定し、燃料と耐久力を補充しています。通常プレイでは艇の強化や操舵によって見える船、通過時刻、フィーバーの有無が変わります。
+各画像はブラウザで動かしたゲームの縦画面です。比較撮影では乱数を固定し、燃料を補充しています。通常プレイでは艇の強化や操舵によって見える船と通過時刻が変わります。
 
 ### 01–04　府中から東京湾
 
@@ -86,14 +90,14 @@
 
 | 水域              | 位置と描画                                                                                                                                                                                                                                                                                                                                                       |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 17 天の川         | [地球](https://science.nasa.gov/earth/facts/)の平均半径6,371 km、観測高度40,500 km、視直径約15.62°。雲の層を高度9 km、大気の上端を100 kmとして、視線が大気を通る長さに沿って光の散乱を積分します。月の位置は地心から384,400 kmの軌道上です。近くの衛星の参考は[JAXAの「きずな」](https://www.jaxa.jp/press/2007/11/20071128_sac_kizuna.pdf#page=3)です。         |
-| 18 土星の環       | 中心まで824,000 km、赤道半径60,268 km、極半径54,364 km。赤道方向の直径は約8.39°です。[環の半径](https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html)と[ボイジャー2号の恒星掩蔽観測](https://pds-rings.seti.org/voyager/pps/profiles.html)を使用。5 km間隔の紫外線の光学的厚さから環の透過率を作り、可視光での色と影は近似しています。               |
-| 19 ブラックホール | 非回転の天体から半径方向に78 GM/c²離れた静止観測者を想定。光の軌道方程式を数値積分し、星の偏向、捕獲、降着円盤を複数回横切る像を計算します。[可視化の参考](https://science.nasa.gov/svs/black-hole-accretion-disk-visualization/)、[数値表を使う描画法](https://ebruneton.github.io/black_hole_shader/paper.pdf#page=5)、[軌道の計算](../src/render/geodesic.ts) |
-| 20 宇宙の果て     | [M31](https://science.nasa.gov/photojournal/amazing-andromeda-galaxy/)まで250万光年、モデル上の外縁の直径26万光年。[天球上の位置](https://science.nasa.gov/asset/hubble/andromeda-galaxy-m31-wide-field-image/)に合わせ、円盤と塵を傾けています。銀河の外縁の定義によって直径は変わります。                                                                      |
+| 17 天の川         | [地球](https://science.nasa.gov/earth/facts/)の平均半径6,371 km、観測高度12,000 km、視直径約40.58°。航路の真下に広がる高さです。雲の層を高度9 km、大気の上端を100 kmとして、視線が大気を通る長さに沿って光の散乱を積分します。月の位置は地心から384,400 kmの軌道上です。近くの衛星の参考は[JAXAの「きずな」](https://www.jaxa.jp/press/2007/11/20071128_sac_kizuna.pdf#page=3)です。         |
+| 18 土星の環       | 中心まで132,600 km、赤道半径60,268 km、極半径54,364 km。赤道方向の直径は約54.07°です。A環の上、環の面から約3°の高さを飛びます。[環の半径](https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html)と[ボイジャー2号の恒星掩蔽観測](https://pds-rings.seti.org/voyager/pps/profiles.html)を使用。5 km間隔の紫外線の光学的厚さから環の透過率を作り、可視光での色と影、それより細かい縞は近似しています。               |
+| 19 ブラックホール | 非回転の天体から半径方向に78 GM/c²離れた静止観測者を想定。光の軌道方程式を数値積分し、星の偏向、捕獲、降着円盤を複数回横切る像を計算します。[可視化の参考](https://science.nasa.gov/svs/black-hole-accretion-disk-visualization/)、[数値表を使う描画法](https://ebruneton.github.io/black_hole_shader/paper.pdf#page=5)、[軌道の計算](../src/render/geodesic.ts)。航路の下を流れるガスは創作です。 |
+| 20 宇宙の果て     | [M31](https://science.nasa.gov/photojournal/amazing-andromeda-galaxy/)まで250万光年、モデル上の外縁の直径26万光年。[天球上の位置](https://science.nasa.gov/asset/hubble/andromeda-galaxy-m31-wide-field-image/)に合わせ、円盤と塵を傾けています。銀河の外縁の定義によって直径は変わります。航路の下の銀河の円盤は創作です。                                                                      |
 
 地球の地表にはNASAの[Blue Marble](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/)、夜景には[Black Marble](https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/)、雲の密度には[Solar System Scope](https://www.solarsystemscope.com/textures/)を用いています。季節や撮影年の異なる観測を統合した描画です。明るい星は[HEASARCのBSC5P](https://heasarc.gsfc.nasa.gov/W3Browse/all/bsc5p.html)の9,096件から座標、明るさ、色指数を取り、淡い星、星雲、暗黒帯の分布は補っています。
 
-宇宙を走る水路と隕石、天体が見える順番はフィクションです。数百mの航行で惑星間を飛んだように見せるため、星空を残して別の観測地点に切り替えます。同じ天体を画面内で拡大・縮小して接近を演出する処理は入れていません。
+宇宙の航路と隕石、天体が見える順番はフィクションです。溶岩の川の終わりで水面が途切れ、そこから先は宇宙空間を飛びます。短い航行で惑星間を飛んだように見せるため、星空を残して別の観測地点に切り替えます。地球は水域の終わりで足元へ過ぎ去り、土星には約3.6倍の距離から近づきます。この移動の速さもフィクションです。
 
 ## 再撮影とデータの出所
 
@@ -102,4 +106,4 @@
 - ブラウザでの画面確認は `npm run capture -- review high title,garage,0:11,5:100,16:9 phone 1` で行えます。撮影先は `output/review/` です。水域指定は0始まりの番号と水域に入ってからの距離（m）です。位置は1物理ステップの範囲で前後します。
 - 雲の再計算は [clouds.cpp](../scripts/clouds.cpp) 冒頭のコマンドを使います。地形は [relief.ts](../scripts/relief.ts) で `output/elevation/` の4枚のHGT圧縮ファイルを変換します。
 - 恒星データは `node --import tsx scripts/catalog.ts BSC5P.xml`、環のデータは `node --import tsx scripts/rings.ts PS1P01.TAB` で再生成できます。元ファイルは各配布元から入手できます。
-- 日本語の追加時は [subset-font.py](../scripts/subset-font.py) でフォントを再生成し、`python3 scripts/subset-font.py --check` で文字の不足を調べます。
+- 日本語の追加時は [subset-font.py](../scripts/subset-font.py) でフォントを再生成し、`python3 scripts/subset-font.py --check` で文字の不足を調べます。不足は `npm test` でも検出します。

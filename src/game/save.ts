@@ -1,11 +1,13 @@
-import { initialLevels, MILESTONES, PARTS, type Levels } from './balance'
+import { initialLevels, PARTS, type Levels } from './balance'
 import { D } from './economy'
 import type { Result } from './race'
+import { GEAR_IDS, isGear, unlocked, type GearId } from './gear'
 import { STAGES } from './stages'
 import { clamp } from './math'
 
-export const SAVE_KEY = 'tamagawa.boatracing'
-export const VERSION = 1
+const SAVE_KEY = 'tamagawa.boatracing'
+/** Raise this whenever the format changes. Saves of any other version are discarded, never converted. */
+export const VERSION = 2
 export type Quality = 'auto' | 'low' | 'medium' | 'high'
 export interface Settings {
   music: number
@@ -18,9 +20,10 @@ export interface Settings {
   sensitivity: number
 }
 export interface Save {
-  version: 1
+  version: typeof VERSION
   cash: string
   levels: Levels
+  gear: GearId | null
   runs: number
   bestArea: number
   bestSpeed: string
@@ -29,10 +32,9 @@ export interface Save {
   totalCash: string
   totalDistance: string
   totalFlips: number
-  bestCombo: number
+  bestChain: number
   laps: number
   title: string
-  milestones: number[]
   settings: Settings
 }
 export function freshSave(): Save {
@@ -40,6 +42,7 @@ export function freshSave(): Save {
     version: VERSION,
     cash: '0',
     levels: initialLevels(),
+    gear: null,
     runs: 0,
     bestArea: 0,
     bestSpeed: '0',
@@ -48,10 +51,9 @@ export function freshSave(): Save {
     totalCash: '0',
     totalDistance: '0',
     totalFlips: 0,
-    bestCombo: 0,
+    bestChain: 0,
     laps: 0,
     title: '新人選手',
-    milestones: [],
     settings: {
       music: 0.38,
       effects: 0.72,
@@ -64,35 +66,29 @@ export function freshSave(): Save {
     },
   }
 }
-// Highest priority first, preserving the rank shown by existing saves.
+// Highest priority first.
 // The records view and title settlement evaluate precisely the same rules.
 const honors = [
   { name: '多摩川の神', area: STAGES.length },
-  { name: '時空を超えし者', fasterThan: 1079252849 },
   { name: '銀河級競艇選手', area: 16 },
   { name: '七つの海の覇者', area: 13 },
-  { name: '地球最速の選手', speed: 40000 },
-  { name: '音速の競艇選手', speed: 1225 },
   { name: '太平洋の怪物', area: 6 },
   { name: '東京湾の支配者', area: 3 },
   { name: '多摩川のエース', area: 1 },
   { name: '新人選手', area: 0 },
 ] as const
-type Honor = (typeof honors)[number]
-function achieved(h: Honor, area: number, speed: D) {
-  if ('area' in h) return area >= h.area
-  if ('speed' in h) return speed.gte(h.speed)
-  return speed.gt(h.fasterThan)
+function honor(area: number) {
+  return honors.find((h) => area >= h.area)!.name
 }
-function honor(area: number, speed: D) {
-  return honors.find((h) => achieved(h, area, speed))!.name
-}
-export function titles(save: Pick<Save, 'bestArea' | 'bestSpeed'>) {
-  const speed = new D(save.bestSpeed)
-  return honors.map((h) => ({ ...h, unlocked: achieved(h, save.bestArea, speed) })).reverse()
+export function titles(save: Pick<Save, 'bestArea'>) {
+  return honors.map((h) => ({ ...h, unlocked: save.bestArea >= h.area })).reverse()
 }
 
-export function settle(save: Save, result: Result, milestones: Iterable<number>): Save {
+/** Equipment that a run to this waterway makes available for the first time. */
+export const discoveries = (save: Pick<Save, 'bestArea'>, area: number) =>
+  GEAR_IDS.filter((id) => unlocked(id, area) && !unlocked(id, save.bestArea))
+
+export function settle(save: Save, result: Result): Save {
   const speed = D.max(save.bestSpeed, result.speed)
   const bestArea = Math.max(save.bestArea, result.area)
   return {
@@ -103,13 +99,16 @@ export function settle(save: Save, result: Result, milestones: Iterable<number>)
     totalFlips: save.totalFlips + result.flips,
     runs: save.runs + 1,
     bestArea,
+    // The first piece is fitted at once. Later ones are the player's choice.
+    gear: GEAR_IDS.some((id) => unlocked(id, save.bestArea))
+      ? save.gear
+      : (discoveries(save, bestArea)[0] ?? null),
     bestSpeed: speed.toString(),
     bestDistance: D.max(save.bestDistance, result.distance).toString(),
     bestCash: D.max(save.bestCash, result.cash).toString(),
-    bestCombo: Math.max(save.bestCombo, result.combo),
+    bestChain: Math.max(save.bestChain, result.chain),
     laps: save.laps + result.lap,
-    title: honor(bestArea, speed),
-    milestones: [...new Set(milestones)],
+    title: honor(bestArea),
   }
 }
 export function newRecords(save: Save, r: Result) {
@@ -117,7 +116,7 @@ export function newRecords(save: Save, r: Result) {
     speed: r.speed.gt(save.bestSpeed),
     distance: r.distance.gt(save.bestDistance),
     cash: r.cash.gt(save.bestCash),
-    combo: r.combo > save.bestCombo,
+    chain: r.chain > save.bestChain,
     area: r.area > save.bestArea,
   }
 }
@@ -142,12 +141,13 @@ export function parseSave(text: string): Save {
   for (const part of PARTS) s.levels[part] = numeric(raw.levels[part], 1)
   for (const key of ['cash', 'bestCash', 'totalCash'] as const) s[key] = amount(raw[key], true)
   for (const key of ['bestDistance', 'totalDistance', 'bestSpeed'] as const) s[key] = amount(raw[key])
-  for (const key of ['runs', 'totalFlips', 'bestCombo', 'bestArea', 'laps'] as const)
+  for (const key of ['runs', 'totalFlips', 'bestChain', 'bestArea', 'laps'] as const)
     s[key] = numeric(raw[key])
-  s.title = honor(s.bestArea, new D(s.bestSpeed))
-  s.milestones = MILESTONES.map((m) => m[0]).filter(
-    (n) => Array.isArray(raw.milestones) && raw.milestones.includes(n),
-  )
+  s.title = honor(s.bestArea)
+  if (raw.gear !== null) {
+    if (!isGear(raw.gear) || !unlocked(raw.gear, s.bestArea)) throw Error('装備の形式が違います')
+    s.gear = raw.gear
+  }
   const opts = raw.settings
   if (opts && typeof opts === 'object') {
     for (const key of ['muteMusic', 'muteEffects', 'reduced', 'commentary'] as const) {
@@ -171,7 +171,7 @@ export class Storage {
   load(): Save {
     try {
       const data = localStorage.getItem(SAVE_KEY)
-      if (data) return parseSave(data)
+      if (data && JSON.parse(data)?.version === VERSION) return parseSave(data)
     } catch {
       this.available = false
     }

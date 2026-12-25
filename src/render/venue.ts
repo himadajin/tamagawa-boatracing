@@ -37,7 +37,7 @@ export function flag(m: Model, x: number, y: number, z: number, c: number, h = 2
   ])
 }
 
-export function turnBuoy(m: Model, p: Vec, scale = 1, detail = true) {
+function turnBuoy(m: Model, p: Vec, scale = 1, detail = true) {
   const [x, y, z] = p
   const red = 0xbe342b
   for (let i = 0; i < 3; i++)
@@ -68,7 +68,7 @@ export function turnBuoy(m: Model, p: Vec, scale = 1, detail = true) {
   )
 }
 
-export function scoreboard(parent: T.Object3D) {
+function scoreboard(parent: T.Object3D) {
   const m = new Model()
   m.box(0xb8c8c9, [0.48, 3, 0], [2.28, 5.92, 11.16])
   m.box(0x22282a, [-0.79, 4.63, 0], [0.39, 5.94, 12.95])

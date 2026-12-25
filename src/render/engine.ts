@@ -60,7 +60,7 @@ export function clampBracket(m: Model, steer: number, detail: boolean) {
 
 /** Two-bladed racing propeller. Reference dimensions in metres. The blade
  * surface follows a helix of constant pitch and a radially varying chord. */
-export const PROP = { diameter: 0.187, pitch: 0.215 }
+const PROP = { diameter: 0.187, pitch: 0.215 }
 function gearcase(gear: Model, detail: boolean) {
   const segments = detail ? 16 : 7
   // Underwater skeg, torpedo-shaped gearcase and anti-ventilation plate.

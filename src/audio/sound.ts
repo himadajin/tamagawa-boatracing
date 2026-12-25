@@ -4,13 +4,12 @@ import { clamp } from '../game/math'
 
 const BANKS = ['arcade', 'water', 'jackpot', 'summer'] as const
 type Bank = (typeof BANKS)[number]
-// The time slices reference original, locally bundled Sound recordings. No oscillators.
-const slices: Record<Cue, [Bank, number, number, number, number]> = {
-  coin: ['arcade', 0.181, 0.306, 0.31, 0.041],
+// The time slices reference original, locally bundled Sound recordings.
+// Only the ship's horn is synthesised, until there is a recording of one.
+const slices: Record<Exclude<Cue, 'horn'>, [Bank, number, number, number, number]> = {
   click: ['arcade', 1.089, 0.331, 0.42, 0.04],
   purchase: ['arcade', 2.043, 0.607, 0.39, 0.075],
   evolve: ['arcade', 5.423, 1.87, 0.63, 0.36],
-  fever: ['arcade', 8.072, 1.849, 0.82, 1.5],
   boost: ['arcade', 11.113, 2.31, 0.43, 1.26],
   splash: ['water', 12.342, 0.948, 1.2, 0.14],
   bump: ['water', 13.982, 0.51, 1.39, 0.13],
@@ -28,7 +27,6 @@ export class Sound {
   private water?: AudioBufferSourceNode
   private rumble?: GainNode
   private hiss?: GainNode
-  private bgm?: AudioBufferSourceNode
   private buffers: Partial<Record<Bank, AudioBuffer>> = {}
   private pending: Partial<Record<Bank, { cue: Cue; time: number }>> = {}
   private times: Partial<Record<Cue, number>> = {}
@@ -37,6 +35,8 @@ export class Sound {
   private phase: 'menu' | 'race' | 'pause' = 'menu'
   private suspended = false
   private active = false
+  /** In space, the splash in the recorded collisions is filtered out. */
+  private muffled = false
   constructor(settings: Settings) {
     this.settings = settings
     // On a cold device opening the sound driver can take several frames. Do it while
@@ -87,7 +87,7 @@ export class Sound {
               this.water = this.loop(buffer, this.hiss!, 7.86525, 11.96108)
             }
             if (bank === 'summer') {
-              this.bgm = this.loop(buffer, this.music!, 0, Math.min(64, buffer.duration))
+              this.loop(buffer, this.music!, 0, Math.min(64, buffer.duration))
             }
             this.apply()
             const pending = this.pending[bank]
@@ -137,6 +137,7 @@ export class Sound {
   }
   screen(phase: 'menu' | 'race' | 'pause') {
     this.phase = phase
+    if (phase === 'menu') this.muffled = false
     this.apply()
   }
   visibility(hidden: boolean) {
@@ -146,7 +147,31 @@ export class Sound {
     if (hidden) void this.context?.suspend().catch(() => {})
     else if (this.context?.state === 'suspended') void this.context.resume().catch(() => {})
   }
-  play(cue: Cue, combo = 0) {
+  /** Two low reeds a minor third apart, muffled by distance. */
+  private horn() {
+    const ctx = this.context
+    if (!ctx || !this.effects || this.settings.muteEffects || this.suspended) return
+    const now = ctx.currentTime
+    const gain = ctx.createGain(),
+      muffle = ctx.createBiquadFilter()
+    muffle.type = 'lowpass'
+    muffle.frequency.value = 720
+    gain.gain.setValueAtTime(0, now)
+    gain.gain.linearRampToValueAtTime(0.16, now + 0.09)
+    gain.gain.setValueAtTime(0.16, now + 0.75)
+    gain.gain.linearRampToValueAtTime(0, now + 1.05)
+    muffle.connect(gain).connect(this.effects)
+    for (const pitch of [147, 175]) {
+      const reed = ctx.createOscillator()
+      reed.type = 'sawtooth'
+      reed.frequency.value = pitch
+      reed.connect(muffle)
+      reed.start(now)
+      reed.stop(now + 1.1)
+    }
+  }
+  play(cue: Cue) {
+    if (cue === 'horn') return this.horn()
     const [bank, offset, length, volume, interval] = slices[cue]
     const buffer = this.buffers[bank],
       ctx = this.context
@@ -156,21 +181,23 @@ export class Sound {
       return
     }
     const now = ctx.currentTime
-    const minTime = cue === 'coin' && combo > 48 ? 0.066 : interval
-    if (now - (this.times[cue] ?? -10) < minTime) return
+    if (now - (this.times[cue] ?? -10) < interval) return
     this.times[cue] = now
     const gain = ctx.createGain(),
       source = ctx.createBufferSource()
     source.buffer = buffer
-    const rate =
-      cue === 'coin' ? 1 + Math.min(0.49, combo * 0.017) + (combo % 4) * 0.027 : cue === 'boost' ? 1.36 : 1
+    const rate = cue === 'boost' ? 1.36 : 1
     source.playbackRate.value = rate
-    const level = cue === 'coin' && combo > 48 ? volume * 0.72 : volume
-    gain.gain.setValueAtTime(level, now)
-    gain.gain.setValueAtTime(level, now + (length / rate) * 0.74)
+    gain.gain.setValueAtTime(volume, now)
+    gain.gain.setValueAtTime(volume, now + (length / rate) * 0.74)
     gain.gain.linearRampToValueAtTime(0, now + length / rate)
     gain.connect(this.effects)
-    source.connect(gain)
+    if (this.muffled && bank === 'water') {
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'lowpass'
+      filter.frequency.value = 520
+      source.connect(filter).connect(gain)
+    } else source.connect(gain)
     source.start(now, offset, length)
   }
   update(r: Race) {
@@ -181,10 +208,22 @@ export class Sound {
       this.active = true
     }
     const throttle = clamp(r.boat.throttle, 0, 2.16)
-    this.smooth(this.motor?.playbackRate, 0.621 + 0.406 * throttle + r.power * 0.29)
+    this.smooth(
+      this.rumble?.gain,
+      0.96 * (r.drifting ? clamp(r.boat.thrust) : 0.3 + 0.7 * clamp(r.boat.thrust)),
+    )
+    this.smooth(
+      this.motor?.playbackRate,
+      0.621 + (0.24 + 0.166 * clamp(r.boat.thrust)) * throttle + r.power * 0.29,
+    )
     this.smooth(this.water?.playbackRate, 0.74 + throttle * 0.36)
-    this.smooth(this.hiss?.gain, r.boat.air ? 0.071 : 1.06 + 0.51 * Math.abs(r.boat.steer) + r.power * 0.44)
-    this.smooth(this.bgm?.playbackRate, r.fever ? 1.077 : 1, 0.215)
-    for (const e of r.events) if (e.type === 'sound') this.play(e.cue, r.combo)
+    this.smooth(
+      this.hiss?.gain,
+      r.boat.air
+        ? 0.071
+        : clamp(throttle * 1.6) * (1.06 + 0.51 * Math.abs(r.boat.steer) + r.power * 0.44) * r.afloat,
+    )
+    this.muffled = r.afloat < 0.5
+    for (const e of r.events) if (e.type === 'sound') this.play(e.cue)
   }
 }

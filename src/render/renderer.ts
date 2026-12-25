@@ -5,11 +5,16 @@ import type { Race } from '../game/race'
 import { approach, clamp } from '../game/math'
 import { crestDistance, locate, swellHeight } from '../game/stages'
 import { coarseView, PLAYER, PROXY } from './visibility'
+import type { GearId } from '../game/gear'
 import { buildPlayer, rivalGeometry } from './boat'
 import { ChaseCam, type Detail, views } from './camera'
+import { AsteroidField } from './asteroids'
+import { Exhaust } from './exhaust'
+import { Stardust } from './stardust'
 import { Spindrift } from './spindrift'
 import { disposeModel } from './geometry'
 import { Traffic } from './objects'
+import { Wreckage } from './wreckage'
 import { Spray } from './particles'
 import { Scenery } from './scenery'
 
@@ -50,7 +55,11 @@ export class GameRenderer {
   })
   private traffic = new Traffic((mesh) => this.shaders.push(mesh))
   private effects = new Spray()
+  private wreckage = new Wreckage()
   private spray = new Spindrift()
+  private rocks = new AsteroidField()
+  private jets = new Exhaust()
+  private dust = new Stardust()
   private budget = new FrameBudget()
   private low = false
   private phase = 0
@@ -69,6 +78,7 @@ export class GameRenderer {
   constructor(
     canvas: HTMLCanvasElement,
     levels: Levels,
+    gear: GearId | null,
     public settings: Settings,
   ) {
     this.renderer = new T.WebGLRenderer({
@@ -87,11 +97,17 @@ export class GameRenderer {
     this.world = new WaterWorld(this.scene, this.renderer, settings.quality === 'high')
     this.ready = Promise.all([this.world.ready, this.course.ready])
 
-    this.hero = buildPlayer(levels)
+    this.hero = buildPlayer(levels, gear)
     if (settings.quality !== 'low')
-      this.traffic.prepareFleet(Object.values(levels).every((level) => level < 10) ? this.hero : undefined)
+      this.traffic.prepareFleet(
+        // Rivals carry no extra equipment.
+        !gear && Object.values(levels).every((level) => level < 10) ? this.hero : undefined,
+      )
     this.prepareHero()
     this.scene.add(this.course.root, this.traffic.root, this.effects.root, this.spray.points)
+    this.scene.add(this.wreckage.root)
+    this.scene.add(this.rocks.root, this.jets.mesh, this.dust.root)
+    this.shaders.push(this.rocks.meshes[0], this.jets.mesh, ...this.dust.meshes)
     this.view.camera.layers.enable(1)
     this.view.camera.layers.enable(PLAYER)
     this.resize()
@@ -133,10 +149,10 @@ export class GameRenderer {
     this.hero.root.add(this.imprint)
     this.scene.add(this.hero.root)
   }
-  rebuild(levels: Levels) {
+  rebuild(levels: Levels, gear: GearId | null) {
     this.imprint.removeFromParent()
     disposeModel(this.hero.root)
-    this.hero = buildPlayer(levels)
+    this.hero = buildPlayer(levels, gear)
     this.prepareHero()
   }
   focus(detail: Detail | null) {
@@ -172,7 +188,7 @@ export class GameRenderer {
   draw(dt: number, run: Race | null, garage: boolean, animate = true, frameInterval = dt) {
     if (run && animate && this.settings.quality === 'auto' && this.budget.sample(frameInterval)) this.resize()
     this.renderer.info.reset()
-    const { root, rider, head, charm, leg, prop } = this.hero
+    const { root, rider, head, leg, prop } = this.hero
     const reduced = this.settings.reduced
     if (animate) this.phase += dt
     const t = this.phase
@@ -180,6 +196,7 @@ export class GameRenderer {
       this.view.reset()
       this.roll = this.pitch = this.brace = 0
       this.effects.reset()
+      this.wreckage.reset()
       this.lastRun = run
       if (!run) {
         const scaled = this.budget.scale < 1
@@ -189,7 +206,7 @@ export class GameRenderer {
       this.garageYaw = 0
     }
 
-    this.traffic.root.visible = this.effects.root.visible = !!run
+    this.traffic.root.visible = this.effects.root.visible = this.wreckage.root.visible = !!run
     if (!run) {
       // During the opening animation there is budget between 30 Hz title frames.
       this.course.prepareStart()
@@ -219,10 +236,10 @@ export class GameRenderer {
       // phase so acceleration never changes the previous blade angle.
       prop.rotation.z = (prop.rotation.z + dt * (13 + speed * 276)) % (2 * Math.PI)
       leg.rotation.y = approach(leg.rotation.y, -0.156 * b.steer, 17, dt)
-      const bob = clamp(run.place.stage.wave * 0.59 + 0.14) * speed
       const crest = crestDistance(run.place)
       const ocean = swellHeight(crest, 0, b.x)
       const sea = this.world.field
+      const bob = clamp(run.place.stage.wave * 0.59 + 0.14) * speed * sea.afloat(0)
       this.course.update(run.flow, run.place, clock, this.low, sea.drop.lower, sea.transit)
       const water = sea.height(b.x, 0, true) - sea.drop.water(0)
       const heel = sea.height(b.x + 0.58, 0, true) - sea.height(b.x - 0.58, 0, true)
@@ -251,21 +268,43 @@ export class GameRenderer {
       head.rotation.set(0.096 + 0.076 * brace, -tilt * 0.22, tilt * 0.18)
       this.view.chase(run, dt, ocean, sea.drop.progress)
       if (this.resultView) this.view.finish(this.resultView.width, this.resultView.height)
-      this.traffic.update(run, this.low, sea, this.view.camera, this.renderer.domElement.height)
+      this.traffic.update(run, this.low, sea, this.view.camera, this.renderer.domElement.height, reduced)
       for (const e of run.events) {
+        if (e.type === 'burst' && e.source && e.effect !== 'foam')
+          this.wreckage.burst(e.source, e.x, e.z, run.boat.speed, this.low, e.id)
         if (e.type === 'burst')
-          this.effects.burst(e.effect, e.x, e.z, e.y, this.low ? Math.ceil(e.count * 0.65) : e.count)
+          this.effects.burst(
+            e.effect,
+            e.x,
+            e.z,
+            e.y,
+            this.low ? Math.ceil(e.count * 0.65) : e.count,
+            sea.afloat(e.z) < 0.5,
+            e.source,
+          )
       }
 
+      this.wreckage.update(dt, run, sea)
       this.effects.update(dt, run, this.world.sunlight, this.world.intensity)
     }
     this.hero.pose(run?.boat.steer ?? 0, run?.boat.throttle ?? 0)
-    charm.rotation.set(
-      0,
-      (run ? -0.27 : -1.87) + Math.sin(t * 2.26) * 0.065,
-      reduced ? 0 : 0.053 * Math.sin(t * 3.5),
-    )
     this.spray.points.visible = !!run
+    if (!run) this.rocks.root.visible = this.jets.mesh.visible = this.dust.root.visible = false
+    else {
+      const { width, height } = this.renderer.domElement
+      this.rocks.update(run, this.view.camera, height, this.low, this.world.field)
+      this.jets.update(run, this.world.field)
+      this.dust.update(
+        run,
+        this.view.camera,
+        width,
+        height,
+        this.low,
+        this.world.field,
+        this.world.sunlight,
+        this.world.sunDirection,
+      )
+    }
     if (run)
       this.spray.update(
         run,

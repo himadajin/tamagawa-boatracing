@@ -4,9 +4,11 @@ import { growler } from './ice'
 import { Model } from './geometry'
 import { rivalGeometry } from './boat'
 import type { Obstacle } from '../game/course'
-import { meteoroid } from './orbitalDebris'
+import { asteroid } from './asteroids'
 
 import { fishing } from './fishing'
+import { probe } from './probe'
+import { adriftContainer, fuelBarge, markerBuoy, workSkiff } from './flotsam'
 import { cargo, houseboat, gondola, treasure } from './marine'
 
 export function vessel(kind: Obstacle, lane: number, style = 0): T.BufferGeometry {
@@ -23,6 +25,9 @@ export function vessel(kind: Obstacle, lane: number, style = 0): T.BufferGeometr
     case 'treasure':
       treasure(m)
       break
+    case 'probe':
+      probe(m)
+      break
     case 'lantern':
       return houseboat(style)
     case 'fishing':
@@ -36,6 +41,17 @@ export function vessel(kind: Obstacle, lane: number, style = 0): T.BufferGeometr
       for (const y of [0.34, 0.77]) m.cylinder(0x464946, [0, y, 0], 1.58, 1.58, 0.22, undefined, 20)
       m.box(0xb3aea4, [0, 7.76, 0], [3.75, 0.756, 11.2])
       break
+    case 'buoy':
+      markerBuoy(m, style)
+      break
+    case 'skiff':
+      return workSkiff(style)
+    case 'container':
+      adriftContainer(m, style)
+      break
+    case 'barge':
+      fuelBarge(m, style)
+      break
     case 'log':
       driftwood(m, style)
       break
@@ -43,8 +59,9 @@ export function vessel(kind: Obstacle, lane: number, style = 0): T.BufferGeometr
       growler(m, 81 + lane * 84)
       break
     case 'meteor':
-      meteoroid(m, lane)
-      break
+      return asteroid(lane, 13, new T.Color(0.21, 0.185, 0.16))
+        .scale(1.62, 1.75, 1.62)
+        .translate(0, 0.376, 0)
   }
   return m.geometry()
 }

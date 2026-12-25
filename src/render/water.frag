@@ -8,7 +8,7 @@ varying vec4 projected;
 uniform vec3 shallow,deep,horizon,solar,lightColor;
 uniform float time,flow,wind,crest,cruise,boatX,slip,jump,illumination,extinction,space,storm,discharge;
 uniform vec4 hulls[8];
-uniform vec2 brink;
+uniform vec2 brink,gap;
 uniform int hullCount,hitCount;
 uniform vec2 keels[8];
 uniform vec4 impacts[5],dive;
@@ -18,6 +18,8 @@ varying vec2 swell;
 
 // LAVA
 void main(){
+ float tear=2.6*texture2D(ripple,vec2(wp.x,wp.z-flow)*.043).b+1.3*texture2D(ripple,vec2(wp.x,wp.z-flow)*.17).b;
+ if(-wp.z>gap.x+tear&&-wp.z<gap.y-tear)discard;
  vec3 eye=cameraPosition-wp;
  float dist=length(eye);
  vec3 view=eye/dist;

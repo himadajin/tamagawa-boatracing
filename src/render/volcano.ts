@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js'
 import { randomStream } from '../game/math'
+import { lengthOf } from '../game/stages'
 import { Drift, turbulence } from './drift'
 import { Model, TAU, surveySurface, type Vec } from './geometry'
 import { type Region } from './region'
@@ -152,15 +153,16 @@ export function* lavaBanks(parent: T.Group, index: number) {
   drift.build(parent)
 }
 
-export function* fissure(region: Region) {
-  const r = randomStream(48612)
-  const drift = new Drift(r),
-    rocks = new Model(),
-    rills = new Model()
-  // Eroded cone with a breached summit. Channels run down the actual flank.
-  const x = -78,
-    z = -986,
-    height = 147
+// Eroded cone with a breached summit. Channels run down the actual flank.
+function* crater(
+  r: () => number,
+  rocks: Model,
+  rills: Model,
+  drift: Drift,
+  [x, height, z]: Vec,
+  /** Bearing of the channels, facing the arriving boat. */
+  breach: number,
+) {
   const erosion = new ImprovedNoise()
   function flank(a: number, t: number): Vec {
     const radius = 31 + 377 * Math.pow(t, 1.27)
@@ -181,7 +183,7 @@ export function* fissure(region: Region) {
   yield
   for (let j = 0; j < 22; j++) {
     if (j % 8 === 0) yield
-    const angle = 1.056 + r() * 1.15,
+    const angle = breach + r() * 1.15,
       width = 0.27 + r() ** 2 * 2.1,
       run = 0.19 + r() * 0.72
     rills.surface(0xd87e49, 1, 64, (u, v) => {
@@ -219,10 +221,20 @@ export function* fissure(region: Region) {
       2,
     )
   }
+}
+export function* fissure(region: Region) {
+  const r = randomStream(48612)
+  const drift = new Drift(r),
+    rocks = new Model(),
+    rills = new Model()
+  const end = lengthOf('lava')
+  // One volcano to pass, the other closes the view at the end of the river.
+  yield* crater(r, rocks, rills, drift, [436, 171, -807], 1.92)
+  yield* crater(r, rocks, rills, drift, [-78, 147, -446 - end], 1.056)
 
   yield
   for (const side of [-1, 1])
-    for (let j = 0; j < 14; j++) {
+    for (let j = 0; j < (end + 270) / 58; j++) {
       if (j % 7 === 0) yield
       const h = 25 + r() ** 2 * 64
       const w = 34 + r() * 57

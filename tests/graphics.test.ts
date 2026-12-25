@@ -1,9 +1,11 @@
+import { Stardust } from '../src/render/stardust'
+import { asteroid, AsteroidField, drift } from '../src/render/asteroids'
 import { houseboat } from '../src/render/marine'
 import { shibaX, shibaZ } from '../src/render/shiba'
 import { celestial, starRecords, starGrid, magnitudeRange } from '../src/render/catalog'
 import { ringProfile, encodeOpacity } from '../src/render/ringProfile'
 import { Soundings, soundingAt } from '../src/render/shore'
-import { DataUtils, Mesh, BoxGeometry, MeshLambertMaterial } from 'three'
+import { Color, DataUtils, Mesh, BoxGeometry, MeshLambertMaterial } from 'three'
 import { Approach, definition, distantLimit } from '../src/render/approach'
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
@@ -17,7 +19,7 @@ import { Course, SHIPS } from '../src/game/course'
 import { FEEDER, FALLS, RAIL, RAINBOW, SHIBA, RIALTO, SUEZ, START, clockSite } from '../src/game/landmarks'
 import { Race } from '../src/game/race'
 import { freshSave, parseSave } from '../src/game/save'
-import { STAGES, locate, type StageId } from '../src/game/stages'
+import { LAP_LENGTH, STAGES, afloat, lengthOf, locate, type StageId } from '../src/game/stages'
 import { ChaseCam } from '../src/render/camera'
 import { Drop } from '../src/render/drop'
 import {
@@ -33,10 +35,12 @@ import {
   EARTH,
   SATURN,
   deneb,
+  nightfall,
   angularRadius,
   orbitalLeg,
   station,
   stationOpacity,
+  voyage,
 } from '../src/render/orbits'
 import { crossAt, farSide, incomingReach, mistDensity } from '../src/render/passage'
 import { previousClip } from '../src/render/reprojection'
@@ -74,8 +78,8 @@ test('全画質が保存され、周回と水域の境目で風と空間が連�
 test('天体の視直径は観測距離と半径から決まり、区間の乗り継ぎで二重に投影されない', () => {
   const a = angularRadius(EARTH.radius, EARTH.radius + EARTH.altitude)
   const b = angularRadius(SATURN.radius, SATURN.distance)
-  close(2 * MathUtils.radToDeg(a), 15.62, 0.03)
-  close(2 * MathUtils.radToDeg(b), 8.39, 0.03)
+  close(2 * MathUtils.radToDeg(a), 40.58, 0.03)
+  close(2 * MathUtils.radToDeg(b), 54.07, 0.03)
   close(station.earth.value.w, Math.sin(a))
   close(station.saturn.value.w, Math.sin(b))
   const places = STAGES.slice(16)
@@ -88,7 +92,7 @@ test('天体の視直径は観測距離と半径から決まり、区間の乗�
     }
   }
 })
-test('追走中は左右の操舵でも視軸を保ち、縦・横画面とも地球の縁が収まる', () => {
+test('追走中は左右の操舵でも視軸を保ち、縦・横画面とも地球の縁が航路の下に見える', () => {
   const r = new Race(initialLevels())
   const rig = new ChaseCam(),
     cam = rig.camera
@@ -113,15 +117,15 @@ test('追走中は左右の操舵でも視軸を保ち、縦・横画面とも�
       const { x, y, z, w } = station.earth.value
       const axis = new Vector3(x, y, z)
       const east = new Vector3(-z, 0, x).normalize()
-      for (let i = 0; i < 80; i++) {
-        const tangent = east.clone().applyAxisAngle(axis, (i * Math.PI) / 40)
-        const limb = axis
-          .clone()
-          .multiplyScalar(Math.sqrt(1 - w * w))
-          .addScaledVector(tangent, w)
-        const px = limb.multiplyScalar(1000).add(cam.position).project(cam)
-        assert(Math.abs(px.x) < 1 && Math.abs(px.y) < 1)
-      }
+      // The highest point of the limb, just below the horizon.
+      const up = new Vector3().crossVectors(east, axis).normalize()
+      const top = axis
+        .clone()
+        .multiplyScalar(Math.sqrt(1 - w * w))
+        .addScaledVector(up, w)
+      assert(top.y < 0 && top.y > -0.09)
+      const px = top.multiplyScalar(1000).add(cam.position).project(cam)
+      assert(Math.abs(px.x) < 1 && Math.abs(px.y) < 1)
     }
   }
 })
@@ -149,7 +153,7 @@ test('多摩川の大時計は水面の端から4mに置き、右端を起点に
 })
 test('橋脚の衝突位置と桁の実寸がコース設定と整合する', () => {
   const c = new Course(703)
-  c.fill(0, 32, startOf('venice') + 560, false)
+  c.fill(0, startOf('venice') + 560)
   const bridge = c.entities.find((e) => e.kind === 'pier')
   assert(bridge)
   close(bridge.z, startOf('river') + RAIL.at)
@@ -171,11 +175,9 @@ test('ナイアガラの瀑布と着水面は同じ落差を使い、報酬の�
   r.boat.air = r.boat.airTime * 0.5
   drop.prepare(locate(brink + 36), r.boat)
   close(drop.progress, 0.5)
-  close(drop.reward(0, 72 / 2.3), 0)
   r.boat.air = 0
   drop.prepare(locate(brink + 72), r.boat)
   close(drop.water(0), 0)
-  close(drop.reward(0, 72 / 2.3), 0)
 })
 test('浮遊中の艇を除いてV字航跡が自艇の水位にも干渉する', () => {
   const r = new Race(initialLevels())
@@ -352,12 +354,14 @@ test('左右の岸線を実地形と共有し、区間境界や周回後も同�
       assert(Math.min(left, right) >= stage.width, 'bank inside playable water at ' + stage.id + ' ' + d)
       assert(slope > 0 && foam >= 0 && foam < 1)
     }
-    survey.update(locate(start + 20))
     const pixels = survey.texture.image.data as Uint16Array
     for (const ahead of [-126, 0, 21, stage.length - 1, stage.length, stage.length + 123]) {
       const p = locate(start + ahead)
       const expected = soundingAt(p.stage.id, p.offset)
-      const pixel = Math.floor((survey.mapping.x + (ahead - 20) * survey.mapping.y) * 2048)
+      // Seen from the boat, which is at most 900 m away.
+      const from = Math.min(stage.length - 1, Math.max(20, ahead - 900))
+      survey.update(locate(start + from))
+      const pixel = Math.floor((survey.mapping.x + (ahead - from) * survey.mapping.y) * 2048)
       for (let k = 0; k < 4; k++) {
         const value = DataUtils.fromHalfFloat(pixels[pixel * 4 + k])
         assert(Math.abs(value - expected[k]) <= Math.max(0.001, 0.001 * expected[k]))
@@ -572,5 +576,138 @@ test('屋形船の3つの型で提灯と障子の光源が船体から独立し�
     }
     assert.deepEqual([...kinds].sort(), [0, 1, 2])
     g.dispose()
+  }
+})
+
+test('水面は溶岩の川の終わりで途切れ、多摩川に戻る霧の中で再び始まる', () => {
+  const start = (id: string) => {
+    const i = STAGES.findIndex((s) => s.id === id)
+    return STAGES.slice(0, i).reduce((sum, s) => sum + s.length, 0)
+  }
+  const space = start('galaxy')
+  for (const lap of [0, LAP_LENGTH, 3 * LAP_LENGTH]) {
+    assert.equal(afloat(lap), 1)
+    assert.equal(afloat(lap + space - 6), 1)
+    for (let at = space + 1; at < LAP_LENGTH - 95; at += 7) assert.equal(afloat(lap + at), 0)
+    assert.equal(afloat(lap + LAP_LENGTH - 80), 1)
+    // Looking ahead from either side gives the same rims.
+    assert.equal(afloat(lap + space - 60, 80), 0)
+    assert.equal(afloat(lap + LAP_LENGTH - 160, 100), 1)
+  }
+  // The rim comes into view inside the fog bank that hides the venue.
+  assert.equal(locate(LAP_LENGTH - 92).stage.id, 'edge')
+})
+
+test('宇宙では波も揺れもなく、水面のある水域では残る', () => {
+  const field = new WakeField()
+  const heights = (flow: number, z = 0) => {
+    field.prepare(locate(flow), 3.7, flow, null, false)
+    return [-4, -1.3, 0, 2.2, 5].map((x) => field.height(x, z))
+  }
+  const space = STAGES.slice(0, 16).reduce((sum, s) => sum + s.length, 0)
+  assert(heights(space + 300).every((h) => h === 0))
+  assert(heights(space - 50, -90).every((h) => h === 0))
+  assert(heights(space - 50).some((h) => h !== 0))
+})
+
+test('地球は消える前に足元へ過ぎ去り、土星には遠くから近づく', () => {
+  const at = (id: StageId, offset: number) => {
+    voyage(locate(startOf(id) + offset))
+    return [station.earth.value.clone(), station.saturn.value.clone()]
+  }
+  const { length } = STAGES.find((s) => s.id === 'galaxy')!
+  const [earth] = at('galaxy', 200)
+  close(earth.w, EARTH.radius / (EARTH.radius + EARTH.altitude))
+  // Below the lower edge of the lens by the time its image starts to fade.
+  const [passed] = at('galaxy', length - 55)
+  assert(passed.y + passed.w < -0.55 && passed.z > 0)
+  const [, far] = at('galaxy', length - 40)
+  const saturn = lengthOf('saturn')
+  const [, entry] = at('saturn', saturn * 0.42)
+  assert(far.w < entry.w * 0.4)
+  // Over the A ring first, over the B ring at the end.
+  assert(entry.w > SATURN.radius / SATURN.outer)
+  const [, near] = at('saturn', saturn * 0.9)
+  assert(near.w > entry.w && near.w < SATURN.radius / SATURN.inner)
+  // The route never leads through a planet.
+  for (const id of ['galaxy', 'saturn'] as const)
+    for (let s = 0; s < lengthOf(id); s += 10) for (const planet of at(id, s)) assert(planet.w < 0.7)
+  at('galaxy', 200)
+})
+
+test('岩は航路の外だけにあり、欠けた岩の形は毎回同じになる', () => {
+  const a = asteroid(3, 6),
+    b = asteroid(3, 6)
+  assert.deepEqual(a.getAttribute('position').array, b.getAttribute('position').array)
+  assert([...a.getAttribute('normal').array].every(Number.isFinite))
+  const rocks = new AsteroidField()
+  const camera = new PerspectiveCamera()
+  camera.position.set(0, 2.5, 6)
+  const sea = new WakeField()
+  const levels = initialLevels()
+  let seen = 0
+  for (let ahead = 60; ahead < 1700; ahead += 90) {
+    const run = new Race(levels, 3, startOf('galaxy') + ahead)
+    sea.prepare(run.place, 0, run.flow, run, false)
+    rocks.update(run, camera, 844, false, sea)
+    for (const mesh of rocks.meshes)
+      for (let i = 0; i < mesh.count; i++) {
+        const [size, , , , , , , , , , , , x, y] = Array.from(
+          { length: 14 },
+          (_, k) => mesh.instanceMatrix.array[i * 16 + k],
+        )
+        const radius = Math.hypot(
+          size,
+          mesh.instanceMatrix.array[i * 16 + 1],
+          mesh.instanceMatrix.array[i * 16 + 2],
+        )
+        assert(Math.abs(x) > 26 || y + radius < -1)
+        seen++
+      }
+  }
+  assert(seen > 100)
+  // Nothing of it exists on earth.
+  const run = new Race(levels, 3, 100)
+  sea.prepare(run.place, 0, run.flow, run, false)
+  rocks.update(run, camera, 844, false, sea)
+  assert.equal(rocks.root.visible, false)
+})
+
+test('塵は宇宙だけに流れる', () => {
+  const dust = new Stardust()
+  const camera = new PerspectiveCamera()
+  const sea = new WakeField()
+  const visible = (flow: number) => {
+    const run = new Race(initialLevels(), 3, flow)
+    sea.prepare(run.place, 0, run.flow, run, false)
+    dust.update(run, camera, 390, 844, false, sea, new Color(1, 1, 1), new Vector3(0, 1, 0))
+    return dust.root.visible
+  }
+  assert.equal(visible(100), false)
+  assert.equal(visible(startOf('saturn') + 100), true)
+})
+
+test('長い宇宙の区間は、進むにつれて天体と岩の密度が変わり続ける', () => {
+  const across = <T>(id: StageId, read: () => T) =>
+    [0.02, 0.5, 0.98].map((t) => {
+      voyage(locate(startOf(id) + t * lengthOf(id)))
+      return read()
+    })
+  const holes = across('hole', () => station.closeness.value)
+  assert(holes[0] < holes[1] && holes[1] < holes[2])
+  const home = across('edge', () => station.homeward.value.length())
+  assert(home[0] < home[1] && home[1] < home[2])
+  // The earth turns from day to night, and the light stays a unit vector.
+  const galaxy = startOf('galaxy'),
+    length = lengthOf('galaxy')
+  close(nightfall(locate(galaxy + 0.1 * length)), 0)
+  assert(nightfall(locate(galaxy + 0.7 * length)) > 0.9)
+  assert.equal(nightfall(locate(100)), 0)
+  for (const light of across('galaxy', () => station.daybreak.value.clone())) close(light.length(), 1)
+  for (const id of ['galaxy', 'saturn', 'hole', 'edge'] as const) {
+    const densities = Array.from({ length: 200 }, (_, i) => drift(startOf(id) + (i / 200) * lengthOf(id)))
+    for (const { density, size } of densities) assert(density >= 0 && density <= 1 && size > 0)
+    const share = densities.map((d) => d.density)
+    assert(Math.max(...share) > 2 * Math.min(...share))
   }
 })

@@ -1,4 +1,4 @@
-import { WHALE_AT, sounding } from './sounding'
+import { flank, PODS, sounding } from './sounding'
 import { Group } from 'three'
 import { randomStream, smooth, mix } from '../game/math'
 import { Model, PI, TAU, group, type Vec } from './geometry'
@@ -222,13 +222,11 @@ export function stackPoint(u: number, v: number): Vec {
   return [x, height, z]
 }
 
-export function* openPacific(region: Region) {
-  const r = randomStream(82713),
+/** A steep, wave-eroded 136 m volcanic remnant based on Sumisu-jima. */
+function* remnant(region: Region, x: number, z: number, seed: number) {
+  const r = randomStream(seed),
     m = new Model(),
     spume = new Drift(r)
-  // A steep, wave-eroded 136 m volcanic remnant based on Sumisu-jima.
-  const x = -103,
-    z = -734
   m.surface(0x53483f, 127, 53, (u, v) => {
     const [a, y, c] = stackPoint(u, v)
     return [x + a, y, z + c]
@@ -257,10 +255,17 @@ export function* openPacific(region: Region) {
   sprayLine(spume, r, x + 61, z, 229, 11.63, 31)
   mineral(m, region.root)
   spume.build(region.root)
-
+}
+export function* openPacific(region: Region) {
+  yield* remnant(region, -103, -734, 82713)
   yield
-  dive(region, 1, WHALE_AT)
-
+  // The next survivor of the same ridge stands beyond the end of the waterway.
+  yield* remnant(region, 137, -1652, 4177)
+  for (const [i, at] of PODS.entries()) {
+    yield
+    dive(region, flank(i), at)
+  }
   yield
   seabirds(region, 321, -15, -344, 5.19, 7)
+  seabirds(region, 977, 12, -1130, 6.4, 6)
 }

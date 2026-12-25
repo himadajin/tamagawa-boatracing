@@ -4,14 +4,25 @@ import './ui/panels.css'
 import type { Detail } from './render/camera'
 import { GameRenderer } from './render/renderer'
 import { buy, D, format, partName, type Batch } from './game/economy'
-import { freshSave, newRecords, parseSave, settle, Storage, type Save, type Quality } from './game/save'
-import { PART_DATA, type Part } from './game/balance'
+import {
+  discoveries,
+  freshSave,
+  newRecords,
+  parseSave,
+  settle,
+  Storage,
+  type Save,
+  type Quality,
+} from './game/save'
+import { evenLevels, PART_DATA, type Part } from './game/balance'
 import { Race } from './game/race'
-import { Input } from './game/input'
+import { fit, GEAR, isGear, unlocked, type GearId } from './game/gear'
+import { STAGES } from './game/stages'
+import { DOCKED, Input } from './game/input'
 import { Sound } from './audio/sound'
 import { title } from './ui/title'
 import { Hud } from './ui/hud'
-import { garageScreen, refreshGarage, inspectionScreen } from './ui/garage'
+import { garageScreen, gearScreen, refreshGarage, inspectionScreen } from './ui/garage'
 import {
   confirmScreen,
   nextTarget,
@@ -23,17 +34,36 @@ import {
   settingsScreen,
 } from './ui/screens'
 
-type Screen = 'home' | 'race' | 'garage' | 'inspect' | 'pause' | 'result' | 'records' | 'settings' | 'confirm'
+type Screen =
+  'home' | 'race' | 'garage' | 'gear' | 'inspect' | 'pause' | 'result' | 'records' | 'settings' | 'confirm'
 const ui = document.querySelector<HTMLElement>('#ui')!
 const canvas = document.querySelector<HTMLCanvasElement>('#sea')!
 const loading = document.querySelector<HTMLElement>('#loading')!
+
+/** `?stage=17&level=30&gear=ram` starts a development run at that waterway. Stripped from production builds. */
+function trialRun() {
+  if (!import.meta.env.DEV) return
+  const query = new URLSearchParams(location.search)
+  const stage = Number(query.get('stage'))
+  if (!Number.isInteger(stage) || stage < 1 || stage > STAGES.length) return
+  const level = Math.max(1, Math.floor(Number(query.get('level')) || 30))
+  const start = STAGES.slice(0, stage - 1).reduce((sum, s) => sum + s.length, 0)
+  const levels = evenLevels(level)
+  const gear = query.get('gear')
+  return new Race(
+    levels,
+    Math.floor(Math.random() * 0x7fffffff),
+    start,
+    isGear(gear) ? { id: gear, factor: GEAR[gear].prize } : null,
+  )
+}
 
 class Game {
   store = new Storage()
   save = this.store.load()
   screen: Screen = 'home'
   run: Race | null = null
-  view = new GameRenderer(canvas, this.save.levels, this.save.settings)
+  view = new GameRenderer(canvas, this.save.levels, this.save.gear, this.save.settings)
   sound = new Sound(this.save.settings)
   input: Input
   private hud?: Hud
@@ -50,6 +80,8 @@ class Game {
   private redraw = true
   private stopTime = 0
   private contextLost = false
+  /** A development run from a later waterway. It never touches the save. */
+  private trial = false
 
   constructor() {
     this.input = new Input(
@@ -106,7 +138,7 @@ class Game {
       return
     }
     const active = this.screen === 'race'
-    const frozen = !active && this.screen !== 'home' && this.screen !== 'garage' && this.screen !== 'inspect'
+    const frozen = !active && this.screen !== 'home' && !DOCKED.includes(this.screen)
     this.countUp?.(now)
     if ((frozen && !this.redraw) || (!active && !this.redraw && dt < 1 / 34)) {
       requestAnimationFrame(this.frame)
@@ -121,9 +153,10 @@ class Game {
         this.stopTime = Math.max(0, this.stopTime - dt)
         raceDt *= 0.065
       }
-      r.advance(raceDt, this.input.value)
-      if (!this.save.settings.reduced && r.events.some((e) => e.type === 'burst' && e.effect === 'light'))
-        this.stopTime = 0.18
+      r.advance(raceDt, this.input.value, this.input.gas)
+      if (!this.save.settings.reduced)
+        for (const e of r.events)
+          if (e.type === 'bump' && e.hold) this.stopTime = Math.max(this.stopTime, e.hold)
       this.hud!.update(r, dt, this.save.settings.commentary, this.save.settings.reduced)
       this.sound.update(r)
       if (r.elapsed >= this.checkpointAt) {
@@ -132,13 +165,7 @@ class Game {
       }
     }
     if (this.screen === 'result') this.view.resultView = resultView(ui)
-    this.view.draw(
-      frozen ? 0 : raceDt,
-      r,
-      this.screen === 'garage' || this.screen === 'inspect',
-      !frozen,
-      interval,
-    )
+    this.view.draw(frozen ? 0 : raceDt, r, DOCKED.includes(this.screen), !frozen, interval)
     if (r) {
       if (active) this.hud!.targets(r, this.view.project)
       r.events.length = 0
@@ -148,8 +175,9 @@ class Game {
   }
 
   private checkpoint() {
+    if (this.trial) return
     if (this.run && ['race', 'pause', 'settings'].includes(this.screen)) {
-      this.store.put(settle(this.save, this.run.result('recovered'), this.run.milestones))
+      this.store.put(settle(this.save, this.run.result('recovered')))
     } else this.store.put(this.save)
   }
   private background() {
@@ -178,7 +206,11 @@ class Game {
     this.view.resultView = undefined
     const save = this.save
     document.querySelector('.toast')?.remove()
-    if (screen === 'home' || screen === 'garage') this.run = null
+    if (screen === 'home' || screen === 'garage') {
+      this.run = null
+      if (this.trial) this.view.rebuild(save.levels, save.gear)
+      this.trial = false
+    }
     this.view.focus(screen === 'inspect' ? 'hull' : null)
     this.sound.screen(screen === 'race' ? 'race' : this.run && screen !== 'result' ? 'pause' : 'menu')
     switch (screen) {
@@ -187,6 +219,9 @@ class Game {
         break
       case 'garage':
         ui.innerHTML = garageScreen(save, this.batch)
+        break
+      case 'gear':
+        ui.innerHTML = gearScreen(save)
         break
       case 'inspect':
         ui.innerHTML = inspectionScreen(save)
@@ -210,16 +245,16 @@ class Game {
     }
     canvas.setAttribute(
       'aria-label',
-      screen === 'race' ? '左右のドラッグまたは矢印キーで操舵' : '多摩川ボートレース場',
+      screen === 'race'
+        ? '画面に触れている間は加速、左右のドラッグで操舵。キーボードは上キーで加速、左右キーで操舵'
+        : '多摩川ボートレース場',
     )
   }
   private race() {
-    this.run = new Race(
-      this.save.levels,
-      Math.floor(Math.random() * 0x7fffffff),
-      new D(this.save.bestSpeed),
-      this.save.milestones,
-    )
+    const { levels, gear, bestArea } = this.save
+    this.run = trialRun() ?? new Race(levels, Math.floor(Math.random() * 0x7fffffff), 0, fit(gear, bestArea))
+    this.trial = this.run.levels !== levels
+    if (this.trial) this.view.rebuild(this.run.levels, this.run.gear?.id ?? null)
     this.checkpointAt = 0
     this.stopTime = 0
     this.show('race')
@@ -227,10 +262,13 @@ class Game {
   }
   private finish() {
     if (!this.run || !['race', 'pause'].includes(this.screen)) return
+    if (this.trial) return this.show('home')
     const r = this.run.result()
     const records = newRecords(this.save, r)
-    const previousTitle = this.save.title
-    this.save = settle(this.save, r, this.run.milestones)
+    const { title: previousTitle, gear: previousGear } = this.save
+    const found = discoveries(this.save, r.area)
+    this.save = settle(this.save, r)
+    if (this.save.gear !== previousGear) this.view.rebuild(this.save.levels, this.save.gear)
     this.store.put(this.save)
     this.show('result')
     ui.innerHTML = resultScreen(
@@ -238,6 +276,7 @@ class Game {
       records,
       nextTarget(this.save, this.run.bouncedOffTanker && !this.run.tankers, r),
       this.save.title === previousTitle ? null : this.save.title,
+      found.map((id) => GEAR[id].name),
     )
     this.scoreLayout.observe(ui.querySelector('.result')!)
     this.countUp = rollResult(ui, r, performance.now())
@@ -249,7 +288,7 @@ class Game {
     else if (this.screen === 'pause') this.show('race')
     else if (this.screen === 'settings') this.show(this.backTo)
     else if (this.screen === 'confirm') this.show('settings')
-    else if (this.screen === 'inspect') this.show('garage')
+    else if (this.screen === 'inspect' || this.screen === 'gear') this.show('garage')
     else if (this.screen !== 'home') this.show('home')
   }
 
@@ -264,7 +303,7 @@ class Game {
     if (!this.save.settings.reduced)
       tile.animate([{ scale: '.972', filter: 'brightness(1.5)' }, { scale: '1' }], { duration: 284 })
     if (result.evolves) {
-      this.view.rebuild(this.save.levels)
+      this.view.rebuild(this.save.levels, this.save.gear)
       this.sound.play('evolve')
       this.toast(partName(part, result.to) + ' に進化', true)
     } else {
@@ -272,9 +311,19 @@ class Game {
       this.toast(PART_DATA[part].name + '　Lv.' + format(result.level) + ' → ' + format(result.to))
     }
   }
+  private equip(id: GearId) {
+    if (!unlocked(id, this.save.bestArea)) return
+    // Tapping the fitted piece takes it off again.
+    this.save.gear = this.save.gear === id ? null : id
+    this.store.put(this.save)
+    this.view.rebuild(this.save.levels, this.save.gear)
+    for (const item of ui.querySelectorAll<HTMLElement>('[data-gear]'))
+      item.setAttribute('aria-pressed', String(item.dataset.gear === this.save.gear))
+    this.sound.play('purchase')
+  }
   private action(button: HTMLElement) {
     const action = button.dataset.action
-    if (!['buy', 'skip', 'return', 'race'].includes(action ?? '')) this.sound.play('click')
+    if (!['buy', 'fit', 'skip', 'return', 'race'].includes(action ?? '')) this.sound.play('click')
     switch (action) {
       case 'home':
         this.show('home')
@@ -287,6 +336,12 @@ class Game {
         break
       case 'inspect':
         this.show('inspect')
+        break
+      case 'gear':
+        this.show('gear')
+        break
+      case 'fit':
+        this.equip(button.dataset.gear as GearId)
         break
       case 'focus':
         this.view.focus(button.dataset.focus as Detail)
@@ -351,7 +406,7 @@ class Game {
       case 'confirm':
         this.save = this.imported ?? freshSave()
         this.store.put(this.save, true)
-        this.view.rebuild(this.save.levels)
+        this.view.rebuild(this.save.levels, this.save.gear)
         this.batch = 1
         this.applySettings(true)
         this.show('home')
@@ -383,7 +438,7 @@ class Game {
       this.save.settings.quality = el.value as Quality
       this.applySettings(true)
     }
-    if (el.id === 'effects') this.sound.play('coin')
+    if (el.id === 'effects') this.sound.play('purchase')
     const file = el.files?.[0]
     if (el.id === 'upload' && file) {
       el.value = ''

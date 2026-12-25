@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { randomStream, smooth } from '../game/math'
+import { clamp, mix, randomStream, smooth } from '../game/math'
+import { lengthOf } from '../game/stages'
 import { Drift, turbulence } from './drift'
 import { foliageTime } from './site'
 import { group } from './geometry'
@@ -156,17 +157,21 @@ function funnel() {
 
 export function* bermuda(region: Region) {
   shower(region)
+  const end = lengthOf('bermuda')
   const r = randomStream(3116),
-    swell = new Drift(r)
+    swell = new Drift(r),
+    skirt = new Drift(r)
+  // The waterspout wanders ahead of the boat and crosses the route in the distance.
+  const spout = group(region.root)
   const trunk = new T.Mesh(new T.BoxGeometry(363, 381, 264), funnel())
-  trunk.position.set(-102, 190, -1284)
+  trunk.position.set(0, 190, 0)
   trunk.renderOrder = -2
-  region.root.add(trunk)
+  spout.add(trunk)
   for (let i = 0; i < 32; i++) {
     const a = r() * Math.PI * 2,
       radius = 22 + 27 * r()
-    swell.puff(
-      [-102 + radius * Math.sin(a), 1.13, -1284 + radius * Math.cos(a)],
+    skirt.puff(
+      [radius * Math.sin(a), 1.13, radius * Math.cos(a)],
       [-11, 5.2 + r() * 11.3, 15.8],
       [22 + r() * 20, 10 + r() * 13],
       2.16,
@@ -176,10 +181,11 @@ export function* bermuda(region: Region) {
       2,
     )
   }
-  for (let i = 0; i < 36; i++) {
+  skirt.build(spout)
+  for (let i = 0; i < end / 16.7; i++) {
     const x = (r() - 0.5) * 537
     swell.puff(
-      [x, 0.33, -120 - r() * 661],
+      [x, 0.33, -120 - r() * (end + 61)],
       [-26, 1.83 + r() * 3.31, -2.45],
       [68.61, 6.147],
       3.41,
@@ -193,8 +199,16 @@ export function* bermuda(region: Region) {
   // A powerless container vessel lists to port, clear of the playable corridor.
   const hulk = group(region.root, [86.21, -1.88, -521], [0, -0.453, 0.207])
   yield* feeder(hulk, 'adrift')
-  region.motion.push((t) => {
+  // A sister ship went down by the stern further on.
+  const wreck = hulk.clone()
+  wreck.position.set(-83, -9.4, -1263)
+  wreck.rotation.order = 'YXZ'
+  region.root.add(wreck)
+  region.motion.push((t, advance) => {
     hulk.rotation.z = 0.188 + 0.047 * Math.sin(0.827 * t)
     hulk.position.y = -2.33 + 0.36 * Math.cos(t * 0.927)
+    wreck.rotation.set(-0.087 + 0.012 * Math.sin(t * 0.61), 2.71, -0.164 + 0.031 * Math.sin(0.734 * t))
+    const progress = clamp(advance / end)
+    spout.position.set(mix(-128, 171, progress), 0, -advance - mix(1284, 684, progress))
   })
 }

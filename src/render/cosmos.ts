@@ -3,7 +3,7 @@ import { readSurface, retire, type TextureStream } from './textureStream'
 import * as T from 'three'
 import { ringProfile } from './ringProfile'
 import type { Place } from '../game/stages'
-import { station, stationOpacity, orbitalLeg } from './orbits'
+import { station, stationOpacity, orbitalLeg, voyage } from './orbits'
 import { geodesicGrid, orbitAtlas } from './geodesic'
 import stars from './stars.frag?raw'
 import terra from './earth.frag?raw'
@@ -103,6 +103,7 @@ export class Cosmos {
   update(p: Place, economy: boolean, high: boolean) {
     const u = this.uniforms
     u.space.value = orbitalLeg(p)
+    voyage(p)
     u.economy.value = economy
     u.visits.value.set(
       stationOpacity(p, 'galaxy'),

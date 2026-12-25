@@ -1,88 +1,9 @@
-import * as T from 'three'
 import { randomStream } from '../game/math'
-import { Model, PI, TAU, group, type Vec } from './geometry'
-import { turbulence } from './drift'
+import { Model, PI, TAU, group } from './geometry'
 import { finishModel } from './materials'
 import type { Region } from './region'
-import { pick } from './site'
 
 const { cos, sin } = Math
-const dust = [0x6a6258, 0x4b4841, 0x534d49, 0x433f3a, 0x76695d, 0x655d55]
-const frost = [0xd4cdbd, 0xaba397, 0xf2eadd, 0x837f76, 0x9b9282]
-export const breccia = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
-breccia.onBeforeCompile = (s) => {
-  s.uniforms.regolith = { value: turbulence() }
-  s.vertexShader =
-    'varying vec3 localRock,rockNormal;\n' +
-    s.vertexShader.replace(
-      '#include <begin_vertex>',
-      `#include <begin_vertex>
- localRock=position;
- rockNormal=normal;`,
-    )
-  s.fragmentShader =
-    `
- uniform sampler2D regolith;
- varying vec3 localRock,rockNormal;
- ` +
-    s.fragmentShader
-      .replace(
-        '#include <color_fragment>',
-        `
-   #include <color_fragment>
-   vec2 p=localRock.xy+vec2(.53,-.43)*localRock.z;
-   float f=texture2D(regolith,p*.011).r;
-   float m=texture2D(regolith,p*.038).r;
-   float r=texture2D(regolith,p*.181).r;
-   float gaps=1.-smoothstep(.004,.041,abs(f-.41+.12*r));
-   diffuseColor.rgb*=clamp(.16+.45*f+.67*m+.54*r-.3*gaps,.21,1.39);
- `,
-      )
-      .replace(
-        '#include <opaque_fragment>',
-        `
-   outgoingLight+=diffuseColor.rgb*(.073+.113*abs(rockNormal.y));
-   #include <opaque_fragment>
- `,
-      )
-}
-export function meteoroid(m: Model, variant: number, icy = false) {
-  const random = randomStream(1942 + variant)
-  const colors = icy ? frost : dust
-  const phase = random() * TAU
-  const scars = Array.from({ length: 17 }, () => {
-    const a = random() * TAU,
-      b = (random() - 0.5) * PI
-    return { x: cos(a) * cos(b), y: sin(b), z: sin(a) * cos(b), width: 0.003 + random() ** 3 * 0.097 }
-  })
-  const point = (u: number, v: number): Vec => {
-    const a = u * TAU,
-      b = (v - 0.5) * PI
-    const x = cos(a) * cos(b),
-      y = sin(b),
-      z = sin(a) * cos(b)
-    let r =
-      1.45 +
-      0.13 * cos(y * 7 + x * 4 + phase) +
-      0.172 * sin(z * 8 - y * 7 + phase) +
-      0.054 * cos(x * 16 - y * 27 + phase) +
-      0.084 * sin(y * 34 + z * 19)
-    for (const crater of scars) {
-      const h = (1 - x * crater.x - y * crater.y - z * crater.z) / crater.width
-      if (h > 1.7) continue
-      r += Math.sqrt(crater.width) * (0.213 * Math.exp(-((h - 1) ** 2) * 22) - 0.91 * Math.max(0, 1 - h))
-    }
-    return [r * x + 0.32 * y * sin(phase), y * r * (0.952 + 0.273 * cos(phase)) + 0.376, z * r - 0.173 * x]
-  }
-  m.surface(pick(random, colors), 42, 23, point)
-  for (let j = 0; j < 76; j++) {
-    const u = random(),
-      v = 0.09 + random() * 0.83
-    const a = 0.027 + random() ** 4 * 0.171
-    m.rock(pick(random, colors), point(u, v), [a, 0.61 * a, a * 0.85], [v, PI * u, phase])
-  }
-}
-
 function reflector(model: Model, x: number, y: number, z: number, r: number) {
   model.surface(0xd6d7c7, 24, 5, (u, v) => {
     const a = u * TAU
@@ -155,44 +76,4 @@ export function geostationary(region: Region) {
       -0.452 + 0.13 * sin(0.163 * time),
     )
   })
-}
-
-// Fragments of water ice and regolith, the nearest ones outside the playable
-// width. Depths are local to this passage, unrelated to the rings' radius.
-export function* debris(region: Region) {
-  const r = randomStream(3289)
-  const fine = new Model()
-  for (let i = 0; i < 59; i++) {
-    const x = (r() < 0.5 ? -1 : 1) * (32 + r() * 140)
-    const z = -r() * 939
-    const y = 6 + r() ** 3 * 41
-    const count = 5 + Math.floor(r() * 12)
-    for (let j = 0; j < count; j++) {
-      const a = 0.042 + r() ** 3 * 1.16
-      fine.rock(
-        pick(r, frost),
-        [x + (r() - 0.5) * 17, y + r() * 3.4, z + (r() - 0.5) * 25],
-        [a, a * 0.651, a * 0.83],
-        [r(), r() * PI, r() * TAU],
-      )
-    }
-  }
-
-  yield
-  const tail = fine.mesh(region.root) as T.Mesh
-  tail.material = breccia
-  for (let j = 0; j < 7; j++) {
-    yield
-    const m = new Model()
-    meteoroid(m, 33 + 15 * j, true)
-    const piece = m.mesh(region.root) as T.Mesh
-    piece.material = breccia
-    piece.position.set((j % 2 ? -1 : 1) * (28 + r() * 12), 8.57 + r() * 11.3, -141 - j * 106)
-    piece.scale.setScalar(0.64 + 1.24 * r())
-    const rate = 0.12 * r() + 0.06
-    region.motion.push((time, advance) => {
-      piece.visible = piece.position.z + advance < 18
-      piece.rotation.set(0.031 * time + j, rate * time + j * 12.9, rate * time * 0.533)
-    })
-  }
 }

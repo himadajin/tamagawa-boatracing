@@ -1,6 +1,6 @@
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat, Vector2 } from 'three'
 import { SUEZ } from '../game/landmarks'
-import { STAGES, type StageId, type Place } from '../game/stages'
+import { lengthOf, STAGES, type StageId, type Place } from '../game/stages'
 
 const { sin, cos } = Math
 
@@ -34,7 +34,7 @@ export function fuchuQuay(tile: number, s: number) {
 
 export function gorgeMargin(d: number, side: number) {
   const start = side === 1 ? 322 : 106
-  return 63 + 0.116 * (d - start) + 16 * sin(0.028 * d + 0.918 * side) + 12 * cos(0.036 * d + side)
+  return 63 + 0.058 * (d - start) + 16 * sin(0.028 * d + 0.918 * side) + 12 * cos(0.036 * d + side)
 }
 
 // Channels are deliberately asymmetric, e.g. 35.5 m and 277.5 m at Qantara.
@@ -69,7 +69,7 @@ export function soundingAt(id: StageId, d: number): CrossSection {
     case 'falls':
       return [d < 106 ? 1024 : gorgeMargin(d, -1) - 2, d < 322 ? 1024 : gorgeMargin(d, 1) - 2, 0.282, 0.733]
     case 'ancient': {
-      const width = d > 433 ? 28 + 6.9 * sin(-d * 0.039) : 42
+      const width = d > lengthOf('ancient') - 227 ? 28 + 6.9 * sin(-d * 0.039) : 42
       return [width, width, 0.31, 0.17]
     }
     default:
@@ -77,10 +77,11 @@ export function soundingAt(id: StageId, d: number): CrossSection {
   }
 }
 
-/** One half-float row per waterway change. Hardware interpolation gives
+/** One half-float row per section of a waterway. Hardware interpolation gives
  * a 1 m survey grid with no trigonometry in the reflection or pixel passes. */
 export class Soundings {
   private index = -1
+  private section = 0
   private data = new Uint16Array(2048 * 4)
   texture = new DataTexture(this.data, 2048, 1, RGBAFormat, HalfFloatType)
   mapping = new Vector2(0, 1 / 2048)
@@ -88,11 +89,15 @@ export class Soundings {
     this.texture.minFilter = this.texture.magFilter = LinearFilter
   }
   update(place: Place) {
-    this.mapping.x = (place.offset + 128.5) / 2048
-    if (this.index === place.index) return
+    // The row starts 128 m astern of a section and covers the longest one with the view beyond it.
+    const section = Math.floor(place.offset / 960)
+    const origin = section * 960 - 128
+    this.mapping.x = (place.offset - origin + 0.5) / 2048
+    if (this.index === place.index && this.section === section) return
     this.index = place.index
-    let i = (this.index + STAGES.length - 1) % STAGES.length
-    for (let j = 0, d = STAGES[i].length - 128; j < 2048; j++, d++) {
+    this.section = section
+    let i = section ? this.index : (this.index + STAGES.length - 1) % STAGES.length
+    for (let j = 0, d = section ? origin : STAGES[i].length + origin; j < 2048; j++, d++) {
       if (d >= STAGES[i].length) {
         d -= STAGES[i].length
         i = (i + 1) % STAGES.length

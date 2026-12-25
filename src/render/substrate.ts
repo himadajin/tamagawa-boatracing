@@ -21,6 +21,7 @@ function samples() {
 }
 const maps = { concrete: samples(), stone: samples(), plaster: samples() }
 export const rockAlbedo = maps.stone.siteAlbedo
+export const rockScan = maps.stone
 const pending = new Map<string, Promise<unknown>>()
 const detail = { value: 1 }
 function demand(k: Surface, normal: boolean, enabled: boolean, stream: TextureStream) {

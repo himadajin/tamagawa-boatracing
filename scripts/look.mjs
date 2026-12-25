@@ -103,9 +103,7 @@ try {
         const approach = next === undefined ? Infinity : start + STAGES[idx].length - next
         for (let i = 0; r.flow < at && i < 65000; i++) {
           r.fuel = 60
-          r.boat.integrity = 100
-          r.fever = 0
-          r.feverCooldown = 30
+          r.boat.thrust = 1
           const last = r.flow
           r.step(1 / 60, 0)
           // Step the actual wave clock, pose, wake and temporal history at

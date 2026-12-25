@@ -29,7 +29,7 @@ try {
     game.screen = 'tour'
     game.redraw = false
     game.sound.visibility(true)
-    const levels = { motor: 210, hull: 180, rudder: 115, charm: 136 }
+    const levels = { motor: 210, hull: 180, rudder: 115, tank: 100 }
     const run = (game.run = new Race(levels, 7301))
     game.hud = new Hud(document.querySelector('#ui'), false)
     game.save.settings.quality = 'high'
@@ -43,11 +43,6 @@ try {
       const trigger = cue === undefined ? Infinity : target - offset - cue
       for (let i = 0; run.flow < target && i < 36000; i++) {
         run.fuel = 60
-        run.boat.integrity = 100
-        if (mode === 'normal') {
-          run.fever = 0
-          run.feverCooldown = 30
-        }
         const last = run.flow
         run.step(1 / 60, 0.061 * Math.sin(run.elapsed * 1.38))
         if ((last < trigger && run.flow >= trigger) || (run.flow > target - 85 && i % 2 === 0)) {

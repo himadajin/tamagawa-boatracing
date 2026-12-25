@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ECONOMY, EVOLUTIONS, PARTS, initialLevels } from '../src/game/balance'
+import { EVOLUTIONS, PARTS, evenLevels, initialLevels } from '../src/game/balance'
 import {
   D,
   affordable,
@@ -11,7 +11,6 @@ import {
   offer,
   partName,
   price,
-  scrollSpeed,
   threshold,
   tier,
   topSpeed,
@@ -49,10 +48,9 @@ test('日本語の単位、繰り上がり、無量大数以降の表示', () =>
   assert.equal(distance(new D('1e130')), '1e127 km')
 })
 
-test('単発購入の合計が一括費用に一致し、価格曲線の境界でも値下がりしない', () => {
+test('単発購入の合計が一括費用に一致し、どのレベルでも値下がりしない', () => {
   for (const part of PARTS) {
-    for (const [first] of ECONOMY.prices) {
-      const level = Math.max(1, first - 4)
+    for (const level of [1, 5, 20, 88, 700, 12000]) {
       let singles = new D(0)
       for (let i = 0; i < 10; i++) {
         const value = price(part, level + i)
@@ -76,7 +74,7 @@ test('所持金ちょうどの最大購入、不足時の拒否、端数の保�
   assert(sale.cash.eq(41))
   assert.deepEqual(sale.levels, { ...initialLevels(), motor: 24 })
   assert.deepEqual(levels, initialLevels())
-  const quote = offer('charm', levels, price('charm', 1, 10), 10)
+  const quote = offer('rudder', levels, price('rudder', 1, 10), 10)
   assert.equal(quote.canBuy, true)
   assert.equal(quote.evolves, true)
 })
@@ -86,11 +84,6 @@ test('進化と次の到達レベルは1000以降も計算できる', () => {
     assert.equal(tier(l - 1) + 1, tier(l))
     assert.equal(threshold(tier(l)), l)
     assert.notEqual(partName('hull', l - 1), partName('hull', l))
-    assert(
-      topSpeed(l)
-        .div(topSpeed(l - 1))
-        .gt(1.3),
-    )
   }
 })
 
@@ -104,17 +97,15 @@ test('レベルの整数精度を超えるような巨大な所持金でも一�
   assert.equal(buy('motor', sale.levels, sale.cash, 'max'), null)
 })
 
-test('超高レベルの購入と所得計算が数値範囲を超えず、スクロールだけが飽和する', () => {
+test('巡航速度は60 km/hから始まり、強化のたびに伸びて600 km/hを超えない', () => {
+  assert.equal(topSpeed(1), 60)
   for (const l of [1, 10, 25, 100, 500, 5000, 50000, 500000]) {
-    const stats = capabilities({ motor: l, hull: l, rudder: l, charm: l })
-    assert(stats.max.isFinite() && stats.income.isFinite())
-    assert(scrollSpeed(stats.log, 1) <= 62)
-    assert(scrollSpeed(stats.log, 5.04) < 88)
+    const stats = capabilities(evenLevels(l))
+    assert(Object.values(stats).every(Number.isFinite))
+    assert(topSpeed(l + 1) > topSpeed(l) && topSpeed(l) < 600)
+    assert(Math.abs(stats.cruise * 3.6 - topSpeed(l)) < 1e-9)
     const cost = price('motor', l, 184)
     assert.equal(affordable('motor', l, cost), 184)
     assert(cost.isFinite() && cost.isPositive())
   }
-  assert(topSpeed(210).gt(1079252849))
-  assert.equal(scrollSpeed(0, 1), 16)
-  assert(scrollSpeed(2, 1) > scrollSpeed(1, 1))
 })

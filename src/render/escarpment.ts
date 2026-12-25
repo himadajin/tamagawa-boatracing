@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { Group } from 'three'
 import { randomStream, smooth } from '../game/math'
 import { Model, PI, surface, type Vec } from './geometry'
 import { Grove, mineral, pick, type Rand } from './site'
@@ -6,7 +7,6 @@ import { palm, reeds } from './botany'
 import { limestone, outcrop } from './rock'
 import { Drift } from './drift'
 import { waterfall } from './niagara'
-import type { Region } from './region'
 
 const { sin, cos } = Math
 // The route has turned away from this plateau before the next basin.
@@ -29,7 +29,7 @@ function face(x: number, y: number): Vec {
   return [x, y, z]
 }
 
-function plunge(region: Region, spray: Drift, r: Rand, x0: number, width: number, speed: number) {
+function plunge(parent: Group, spray: Drift, r: Rand, x0: number, width: number, speed: number) {
   // Generate the ballistic curtain in world metres. UVs use the same
   // metre-to-phase conversion as the 57 m cascade at Horseshoe Falls.
   const distance = speed * Math.sqrt((2 * shelf) / 9.81)
@@ -47,7 +47,7 @@ function plunge(region: Region, spray: Drift, r: Rand, x0: number, width: number
   for (let i = 0; i < uv.count; i++) {
     uv.setXY(i, 0.52 + (x0 + width * (uv.getX(i) - 0.5)) / 670, (uv.getY(i) * shelf) / 57)
   }
-  region.root.add(new T.Mesh(water, waterfall()))
+  parent.add(new T.Mesh(water, waterfall()))
   const apron = lip + distance
   for (let i = 0; i < 13; i++) {
     const x = x0 + (r() - 0.44) * width * 1.84 + 1.11,
@@ -67,7 +67,8 @@ function plunge(region: Region, spray: Drift, r: Rand, x0: number, width: number
   }
 }
 
-export function* escarpment(region: Region) {
+/** The plateau at the end of the basin, 757 m from the origin of its parent. */
+export function* escarpment(parent: Group) {
   const r = randomStream(84121)
   const rocks = new Model(),
     cover = new Model(),
@@ -109,7 +110,7 @@ export function* escarpment(region: Region) {
       return p
     })
   }
-  mineral(rocks, region.root)
+  mineral(rocks, parent)
   for (let i = 0; i < 129; i++) {
     if (i % 35 === 0) yield
     const x = axis(r())
@@ -144,15 +145,15 @@ export function* escarpment(region: Region) {
       }
       yield
     }
-    mineral(bank, region.root)
-    trees.build(region.root)
+    mineral(bank, parent)
+    trees.build(parent)
     yield
   }
   yield
-  cover.mesh(region.root)
-  grove.build(region.root)
-  plunge(region, spray, r, source - 2.81, 10.44, 3.87)
-  plunge(region, spray, r, source + 4.12, 2.58, 3.27)
-  plunge(region, spray, r, source + 8.91, 1.12, 2.26)
-  spray.build(region.root)
+  cover.mesh(parent)
+  grove.build(parent)
+  plunge(parent, spray, r, source - 2.81, 10.44, 3.87)
+  plunge(parent, spray, r, source + 4.12, 2.58, 3.27)
+  plunge(parent, spray, r, source + 8.91, 1.12, 2.26)
+  spray.build(parent)
 }
