@@ -54,7 +54,6 @@ try {
       const steering = aim(run, 'expert')
       for (let i = 0; i < stride; i++) {
         run.fuel = 60
-        run.boat.integrity = 100
         run.step(1 / 60, steering)
       }
       g.hud.update(run, stride / 60, true, false)

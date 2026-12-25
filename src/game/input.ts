@@ -1,16 +1,29 @@
-import { clamp } from './math'
+import { clamp, smooth } from './math'
+
+const gasKeys = ['ArrowUp', 'KeyW', 'Space']
+const steerKeys = ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']
 
 export class Input {
   private pointer = -1
   private anchor = 0
   private prev = 0
   private touch = 0
+  private releasedAt = -Infinity
   private keys = new Set<string>()
   sensitivity = 1
   get value() {
     const l = this.keys.has('ArrowLeft') || this.keys.has('KeyA')
     const r = this.keys.has('ArrowRight') || this.keys.has('KeyD')
-    return l || r ? Number(r) - Number(l) : this.touch
+    return l || r ? Number(r) - Number(l) : this.touch * this.hold
+  }
+  /** A finger cannot steer once it is lifted, so the last angle stays on and then fades. */
+  private get hold() {
+    if (this.pointer !== -1) return 1
+    return 1 - smooth((performance.now() - this.releasedAt - 250) / 500)
+  }
+  /** Touching the water or holding the up key opens the throttle. */
+  get gas() {
+    return this.pointer !== -1 || gasKeys.some((k) => this.keys.has(k))
   }
   reset() {
     this.keys.clear()
@@ -47,7 +60,7 @@ export class Input {
     const release = (e: PointerEvent) => {
       if (this.pointer === e.pointerId) {
         this.pointer = -1
-        this.touch = 0
+        this.releasedAt = performance.now()
       }
     }
     for (const type of ['pointercancel', 'pointerup', 'lostpointercapture'] as const)
@@ -67,7 +80,7 @@ export class Input {
         return
       }
       if (mode() !== 'race') return
-      if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code)) {
+      if (steerKeys.includes(e.code) || gasKeys.includes(e.code)) {
         e.preventDefault()
         this.keys.add(e.code)
       }

@@ -13,25 +13,20 @@ export async function checkTelemetry(page, size, shot) {
     g.redraw = false
     g.sound.visibility(true)
     window.telemetryCase = async (code) => {
-      const [index, lap, distance, cash, speed, enter] = [
-        [0, 1, '292900000000', '1.343e25', '49.2e8', false],
-        [13, 3, '29850000000000', '9990000000000000', '82.7e8', false],
-        [16, 0, '289900000000', '1.98e16', '89.5e8', true],
-        [18, 1, '3.452e16099', '2.47e6157926', '8.875e6157926', true],
-        [13, 11, '1.249e6157926', '9.569e29', '1.98e13', false],
+      // Real speeds stay below four digits, prizes and distances do not.
+      const [index, lap, cash, throttle, enter] = [
+        [0, 1, '1.343e25', 1, false],
+        [13, 3, '9990000000000000', 1.4, false],
+        [16, 0, '1.98e16', 1, true],
+        [18, 1, '2.47e6157926', 1.4, true],
+        [13, 11, '9.569e29', 0.3, false],
       ][code]
       const r = (g.run = new Race(g.save.levels, 10))
       r.flow = LAP_LENGTH * lap + STAGES.slice(0, index).reduce((s, k) => s + k.length, 0) + 37
       r.place = locate(r.flow)
-      r.boat.integrity = 41
-      r.boat.speed = 80
-      r.speed = new D(speed)
-      r.distance = new D(distance)
+      r.boat.throttle = throttle
+      r.boat.speed = r.pace * throttle
       r.cash = new D(cash)
-      r.combo = 4269
-      r.double = 6
-      r.fever = 4.1
-      r.feverTime = 1.3
       r.events.length = 0
       if (enter)
         r.events.push({
@@ -54,10 +49,7 @@ export async function checkTelemetry(page, size, shot) {
         ['#area', '.speed'],
         ['#earnings', '.speed'],
         ['.speed', '.readouts .tool'],
-        ['.fuel', '.fever'],
-        ['.aux>div', '.combo'],
         ['.fuel span', '.fuel b'],
-        ['.fever span', '.fever b'],
       ]) {
         const a = rect(left),
           b = rect(right)

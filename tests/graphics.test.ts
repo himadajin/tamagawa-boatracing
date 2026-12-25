@@ -149,7 +149,7 @@ test('多摩川の大時計は水面の端から4mに置き、右端を起点に
 })
 test('橋脚の衝突位置と桁の実寸がコース設定と整合する', () => {
   const c = new Course(703)
-  c.fill(0, 32, startOf('venice') + 560, false)
+  c.fill(0, startOf('venice') + 560)
   const bridge = c.entities.find((e) => e.kind === 'pier')
   assert(bridge)
   close(bridge.z, startOf('river') + RAIL.at)
@@ -171,11 +171,9 @@ test('ナイアガラの瀑布と着水面は同じ落差を使い、報酬の�
   r.boat.air = r.boat.airTime * 0.5
   drop.prepare(locate(brink + 36), r.boat)
   close(drop.progress, 0.5)
-  close(drop.reward(0, 72 / 2.3), 0)
   r.boat.air = 0
   drop.prepare(locate(brink + 72), r.boat)
   close(drop.water(0), 0)
-  close(drop.reward(0, 72 / 2.3), 0)
 })
 test('浮遊中の艇を除いてV字航跡が自艇の水位にも干渉する', () => {
   const r = new Race(initialLevels())

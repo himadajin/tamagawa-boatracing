@@ -35,7 +35,7 @@ try {
     await page.evaluate((level) => {
       const game = window.tamagawa
       const save = game.save
-      save.levels = { motor: level, hull: level, rudder: level, charm: level }
+      save.levels = { motor: level, hull: level, rudder: level }
       game.store.put(save)
     }, level)
     await page.reload({ waitUntil: 'networkidle' })
@@ -67,7 +67,6 @@ try {
   await touch('touchStart', 195)
   let checkpoint = 0,
     prevArea = -1,
-    fever = false,
     returned = false,
     captured = false
   const snapshots = []
@@ -91,9 +90,8 @@ try {
         area: r.place.index,
         stage: r.place.stage.id,
         lap: r.place.lap,
-        fever: !!r.fever,
         flips: r.flips,
-        coins: r.coins,
+        chain: r.chain,
         fuel: Math.round(r.fuel),
         cash: r.cash.toString(),
         fps: +fps.toFixed(1),
@@ -179,10 +177,6 @@ try {
       if (info.area !== prevArea && prevArea !== -1) await shot(info.lap + '-' + info.stage)
       prevArea = info.area
       checkpoint = info.seconds + 10
-    }
-    if (info.fever && !fever) {
-      await shot('fever')
-      fever = true
     }
     if (info.seconds > 7 && !captured) {
       await shot('race')

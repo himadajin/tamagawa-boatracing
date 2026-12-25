@@ -10,9 +10,11 @@ uniform float scale;
 void main(){
   vec4 eye=modelViewMatrix*vec4(position,1.);
   gl_Position=projectionMatrix*eye;
-  gl_PointSize=clamp(scale*style.x*projectionMatrix[1][1]/max(.7,-eye.z),1.,92.);
+  gl_PointSize=clamp(scale*style.x*projectionMatrix[1][1]/max(.7,-eye.z),1.,style.z>1.5?420.:92.);
   vStyle=style;
-  vStyle.y*=smoothstep(1.6,3.3,-eye.z);
+  // Fire thins out close to the lens, so the way ahead stays readable.
+  float heat=step(1.5,style.z);
+  vStyle.y*=smoothstep(mix(1.6,4.6,heat),mix(3.3,9.,heat),-eye.z);
 }`
 const pointFragment = `
 uniform vec3 light;
@@ -28,13 +30,22 @@ void main(){
   vec3 col=vec3(.57,.65,.70)+smoothstep(-.25,.13,q.y)*.52;
   col+=vec3(1.3)*(1.-smoothstep(.04,.17,length(q+vec2(.09,.15))));
   col=mix(col,vec3(.76,.8,.81),mist);
-  col=mix(col,vec3(1.38,1.16,.86),step(1.5,vStyle.z));
-  gl_FragColor=vec4(col*light,fade*vStyle.y);
+  col*=light;
+  // Burning fuel gives off its own light. Kind 2 to 3 carries its age.
+  float fire=step(1.5,vStyle.z)*step(vStyle.z,3.5);
+  float cool=clamp(vStyle.z-2.,0.,1.);
+  float lick=.5+.5*sin(uv.x*17.+vStyle.w*5.)*sin(uv.y*13.-vStyle.w*3.);
+  vec3 flame=mix(vec3(2.1,.95,.24),vec3(.72,.1,.015),clamp(cool*1.1+r*1.5-.35*lick,0.,1.));
+  col=mix(col,flame,fire);
+  float soot=step(3.5,vStyle.z);
+  col=mix(col,light*(.1+.09*lick),soot);
+  fade*=mix(1.,.72+.28*lick,max(fire,soot));
+  gl_FragColor=vec4(col,fade*vStyle.y);
   #include <colorspace_fragment>
 }`
 
 /** Short-lived pressure splashes, distinct from the continuous propeller wash.
- * Use real-sized droplets even for bonuses. The HUD carries the actual reward. */
+ * Fuel fires use the same buffer, with larger sprites that rise instead of falling. */
 export class Spray {
   private pos = new T.BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(T.DynamicDrawUsage)
   private style = new T.BufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage)
@@ -82,27 +93,50 @@ export class Spray {
   }
   burst(effect: Burst, x: number, z: number, y: number, count: number) {
     const rand = Math.random
-    const coin = effect === 'gold'
-    const force = coin ? 0.25 : effect === 'explosion' ? 1.8 : effect === 'impact' ? 1.23 : 0.81
-    const amount = Math.min(capacity, coin ? count : count * 5)
+    if (effect === 'blast') this.ignite(x, z, y, Math.sqrt(count / 19))
+    const force = effect === 'explosion' || effect === 'blast' ? 1.8 : effect === 'impact' ? 1.23 : 0.81
+    const amount = Math.min(capacity / 2, count * 5)
     for (let i = 0; i < amount; i++) {
       const a = rand() * Math.PI * 2,
         dx = Math.cos(a),
         dz = Math.sin(a)
       const p = this.particles[this.index++ % capacity]
       const v = (0.4 + rand() * 5.4) * force
-      const steam = !coin && rand() < 0.138
-      p.x = x + dx * (coin ? 0.15 : 0.48)
-      p.y = Math.max(0.036, y * (coin ? 0.91 : 0.34))
+      const steam = rand() < 0.138
+      p.x = x + dx * 0.48
+      p.y = Math.max(0.036, y * 0.34)
       p.z = -z + dz * 0.46
       p.vx = v * dx
       p.vz = v * dz
       p.vy = (0.9 + rand() * 6.1) * force
-      p.kind = coin ? 2 : steam ? 1 : 0
+      p.kind = steam ? 1 : 0
       p.rot = a
-      p.size = coin ? 0.013 + rand() * 0.024 : steam ? 0.18 + 0.28 * rand() : 0.017 + rand() * 0.033
+      p.size = steam ? 0.18 + 0.28 * rand() : 0.017 + rand() * 0.033
       p.age = 0
       p.life = 0.32 + rand() * 0.47
+    }
+  }
+  /** A short fireball inside a column of dark smoke. */
+  private ignite(x: number, z: number, y: number, scale: number) {
+    const rand = Math.random
+    const smoke = 24,
+      fire = 26
+    for (let i = 0; i < smoke + fire; i++) {
+      const p = this.particles[this.index++ % capacity]
+      const a = rand() * Math.PI * 2,
+        burning = i >= smoke
+      const v = (burning ? 1 + rand() * 4.2 : 0.6 + rand() * 2.4) * scale
+      p.x = x + Math.cos(a) * rand() * 0.7 * scale
+      p.z = -z + Math.sin(a) * rand() * 0.7 * scale
+      p.y = y + rand() * 0.8 * scale
+      p.vx = Math.cos(a) * v
+      p.vz = Math.sin(a) * v
+      p.vy = (burning ? 1.5 + rand() * 4.6 : 2.6 + rand() * 3.4) * scale
+      p.kind = burning ? 2 : 4
+      p.rot = a
+      p.size = (burning ? 0.24 + rand() * 0.36 : 0.45 + rand() * 0.5) * scale
+      p.age = 0
+      p.life = burning ? 0.24 + rand() * 0.36 : 0.8 + rand() * 0.7
     }
   }
   update(dt: number, r: Race, light: T.Color, intensity: number) {
@@ -114,20 +148,27 @@ export class Spray {
       const t = p.age / p.life
       p.x += p.vx * dt
       p.y += p.vy * dt
-      p.z += (r.boat.speed + p.vz) * dt
-      p.vy -= 9.81 * dt
+      // The burning wreck is thrown forward and takes its fire along.
+      p.z += (r.boat.speed * (p.kind > 1 ? 0.22 : 1) + p.vz) * dt
+      if (p.kind > 1) {
+        const drag = Math.exp(-2.6 * dt)
+        p.vx *= drag
+        p.vz *= drag
+        p.vy *= drag
+      } else p.vy -= 9.81 * dt
       if (p.y < -0.08 || p.z > 7 || t >= 1) {
         p.age = p.life
         continue
       }
       const mist = p.kind === 1
-      const size = p.size * (mist ? 1 + t * 1.63 : 1 - t * 0.28)
+      const heat = p.kind > 1
+      const size = p.size * (heat ? 0.55 + t * 1.5 : mist ? 1 + t * 1.63 : 1 - t * 0.28)
       this.pos.setXYZ(n, p.x, p.y, p.z)
       this.style.setXYZW(
         n,
         size,
-        (1 - t * t) * clamp(t * 18) * (mist ? 0.116 : 0.87),
-        p.kind,
+        (1 - t * t) * clamp(t * 18) * (p.kind === 4 ? 0.62 : p.kind === 2 ? 0.7 : mist ? 0.116 : 0.87),
+        p.kind === 2 ? 2 + t * 0.99 : p.kind,
         p.rot + t * 0.31,
       )
       n++

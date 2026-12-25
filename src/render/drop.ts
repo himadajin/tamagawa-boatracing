@@ -27,8 +27,4 @@ export class Drop {
   water(z: number) {
     return this.active ? this.lower + FALLS.height * (1 - smooth(-(this.brink + z) / 23)) : 0
   }
-  reward(z: number, pace: number) {
-    const t = clamp(-(this.brink + z) / (2.3 * pace))
-    return this.lower + FALLS.height * (1 - t * t)
-  }
 }

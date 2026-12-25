@@ -2,7 +2,7 @@ import * as T from 'three'
 import { clamp, mix } from '../game/math'
 import { tier } from '../game/economy'
 import type { Levels } from '../game/balance'
-import { Model, PI, TAU, group, panel, sign, surface, type Vec } from './geometry'
+import { Model, PI, TAU, panel, sign, surface, type Vec } from './geometry'
 import { finishModel, applyDecals } from './materials'
 import { buildDriver, rivalDriver, SUITS, raceNumber } from './driver'
 import { controls } from './controls'
@@ -358,25 +358,6 @@ function reinforcement(parent: T.Group, body: Model, rail: Model, hull: number, 
   if (hull) finishModel(m, parent, 'carbon')
 }
 
-function badge(parent: T.Group, kit: number) {
-  const m = new Model()
-  // Compact lanyard and engraved brass recovery tag, secured to the coaming.
-  m.hose(
-    0x413030,
-    [
-      [0, 0.055, 0],
-      [0.018, 0.031, 0.011],
-      [0.001, 0.008, 0.031],
-      [-0.024, 0.034, 0.017],
-      [0, 0.055, 0],
-    ],
-    0.0035,
-  )
-  m.round(kit ? 0xbc9958 : 0x7b3729, [0, -0.028, 0.027], [0.062, 0.092, 0.013], 0.005)
-  for (let i = 0; i < Math.min(kit + 1, 7); i++)
-    m.box(silver, [0, 0.001 - i * 0.01, 0.035], [0.035, 0.003, 0.002])
-  finishModel(m, parent, 'alloy')
-}
 export function buildPlayer(levels: Levels, lane = 0) {
   const root = new T.Group(),
     body = new Model(),
@@ -449,10 +430,8 @@ export function buildPlayer(levels: Levels, lane = 0) {
   const { head, rider } = buildDriver(root, lane)
   const pose = controls(root, rider, SUITS[lane])
   pose(0, 0)
-  const charm = group(root, [-0.375, 0.43, 0.933])
-  badge(charm, tier(levels.charm))
   applyDecals(root)
-  return { root, rider, head, charm, prop, leg, pose }
+  return { root, rider, head, prop, leg, pose }
 }
 
 // Same lofts and anatomical envelope as the player at a lower sampling density.

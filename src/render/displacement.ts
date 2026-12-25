@@ -102,7 +102,7 @@ export class Impacts {
       }
       for (const e of r.events) {
         if (e.type !== 'burst') continue
-        const hit = e.effect === 'impact' || e.effect === 'explosion'
+        const hit = e.effect === 'impact' || e.effect === 'explosion' || e.effect === 'blast'
         if (!hit && (e.effect !== 'foam' || e.count < 22)) continue
         const ship = e.source && SHIPS[e.source]
         const width = ship ? ship.width : 0.668

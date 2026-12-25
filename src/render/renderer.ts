@@ -172,7 +172,7 @@ export class GameRenderer {
   draw(dt: number, run: Race | null, garage: boolean, animate = true, frameInterval = dt) {
     if (run && animate && this.settings.quality === 'auto' && this.budget.sample(frameInterval)) this.resize()
     this.renderer.info.reset()
-    const { root, rider, head, charm, leg, prop } = this.hero
+    const { root, rider, head, leg, prop } = this.hero
     const reduced = this.settings.reduced
     if (animate) this.phase += dt
     const t = this.phase
@@ -260,11 +260,6 @@ export class GameRenderer {
       this.effects.update(dt, run, this.world.sunlight, this.world.intensity)
     }
     this.hero.pose(run?.boat.steer ?? 0, run?.boat.throttle ?? 0)
-    charm.rotation.set(
-      0,
-      (run ? -0.27 : -1.87) + Math.sin(t * 2.26) * 0.065,
-      reduced ? 0 : 0.053 * Math.sin(t * 3.5),
-    )
     this.spray.points.visible = !!run
     if (run)
       this.spray.update(

@@ -1,5 +1,7 @@
 import { PARTS, PART_DATA, type Part } from '../game/balance'
 import {
+  capabilities,
+  spoolUp,
   D,
   format,
   offer,
@@ -10,6 +12,7 @@ import {
   yen,
   type Batch,
 } from '../game/economy'
+import { breakable } from '../game/collision'
 import type { Save } from '../game/save'
 import { icon } from './icons'
 import { fit, walletAmount } from './figures'
@@ -49,6 +52,13 @@ function partRow(part: Part, save: Save, batch: Batch) {
   </div>`
 }
 
+const might = (save: Save) => `<dl class="might">
+    <div><dt>全速で続けて壊せる競艇艇</dt><dd>${format(breakable(capabilities(save.levels)))} 隻</dd></div>
+    <div><dt>最高速に届くまで</dt><dd>${spoolUp(save.levels.motor).toFixed(1)} 秒</dd></div>
+  </dl>`
+const partList = (save: Save, batch: Batch) =>
+  PARTS.map((p) => partRow(p, save, batch)).join('') + might(save)
+
 export function garageScreen(save: Save, batch: Batch) {
   return `<section class="screen garage">
     <header class="top"><div class="with-title">${control('home', 'タイトルに戻る', 'back')}<h1>ガレージ</h1></div>${wallet(format(save.cash))}</header>
@@ -56,7 +66,7 @@ export function garageScreen(save: Save, batch: Batch) {
     <div class="garage-drag">${icon('rotate')} ドラッグで艇を回転</div>
     <div class="workshop">
       <div class="buy-size"><strong>強化回数</strong><div>${([1, 10, 'max'] as const).map((n) => `<button data-action="batch" data-count="${n}" aria-pressed="${n === batch}">${n === 'max' ? '最大' : '×' + n}</button>`).join('')}</div></div>
-      <div class="parts">${PARTS.map((p) => partRow(p, save, batch)).join('')}</div>
+      <div class="parts">${partList(save, batch)}</div>
       <div class="garage-go">${launch()}</div>
     </div>
   </section>`
@@ -67,7 +77,7 @@ export function refreshGarage(parent: HTMLElement, save: Save, batch: Batch) {
     b.setAttribute('aria-pressed', String(b.dataset.count === String(batch)))
   const parts = parent.querySelector<HTMLElement>('.parts')!
   const focus = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.buy : undefined
-  parts.innerHTML = PARTS.map((p) => partRow(p, save, batch)).join('')
+  parts.innerHTML = partList(save, batch)
   if (focus)
     parts.querySelector<HTMLButtonElement>('[data-buy="' + focus + '"]')?.focus({ preventScroll: true })
 }

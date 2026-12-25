@@ -1,90 +1,116 @@
-import { initialLevels, PARTS, RACE, type Levels } from '../src/game/balance'
+import { FUEL, initialLevels, PARTS, RACE, THROTTLE, type Levels } from '../src/game/balance'
 import { D, format, price } from '../src/game/economy'
 import { STAGES } from '../src/game/stages'
 import { Race } from '../src/game/race'
-import { isCoin, isObstacle, SHIPS } from '../src/game/course'
+import { isObstacle, SHIPS, type Entity } from '../src/game/course'
 import { clamp } from '../src/game/math'
 
-// Player proxies only steer. They use the same loot, physics, cooldowns and geometry as the browser.
-export function aim(run: Race, mode: string) {
-  if (mode === 'idle') return 0
-  let target = run.boat.x,
+/** Impact divided by hardness on arrival, if the throttle stays open until then. */
+function onArrival(run: Race, o: Entity) {
+  const b = run.boat
+  const closing = Math.max(0.5, b.speed - o.velocity)
+  const time = Math.max(0, o.z - 2) / closing
+  const throttle = Math.max(b.throttle, Math.min(1, b.throttle + (0.7 * time) / run.stats.spoolUp))
+  return (run.advantage(o) * Math.max(0, throttle * run.pace - o.velocity)) / closing
+}
+
+// Player proxies use the same loot, physics and geometry as the browser.
+function plan(run: Race, mode: string): { steer: number; target?: Entity } {
+  if (mode === 'idle') return { steer: 0 }
+  const b = run.boat
+  const skilled = mode === 'expert',
+    casual = mode === 'casual'
+  // Lifting off brings targets within reach that the open throttle would miss.
+  const authority = mode === 'hold' ? THROTTLE.open : THROTTLE.lifted
+  const sideways = run.stats.lateral * Math.min(1.54, 0.89 + b.speed / 92) * authority
+  let target: Entity | undefined,
     best = -Infinity
-  const skilled = mode === 'expert'
-  const casual = mode === 'casual'
   for (const o of run.course.entities) {
-    if (o.z < 1.45 || o.z > run.pace * (skilled ? 1.66 : 1.09) + 7 || o.passed || o.pull || o.flight) continue
-    const k = o.kind
-    let weight = isCoin(k)
-      ? k === 'crown'
-        ? 12
-        : 5
-      : k === 'fuel'
-        ? skilled
-          ? 42
-          : 18
-        : k === 'boost'
-          ? 11
-          : 10
-    if (casual) {
-      if (isObstacle(k) || o.z < run.pace * 0.26) continue
-      if (k === 'fuel') weight = 10
-      if (Math.abs(o.x - run.boat.x) > 6.3) continue
-    }
-    if (isObstacle(k)) {
-      if (SHIPS[k].armor > run.stats.strength * 1.08) {
-        if (!skilled || Math.abs(o.x - run.boat.x) > SHIPS[k].width + 1) continue
-        if (o.z < run.pace * 0.63 + SHIPS[k].length + 1) {
-          const side = o.x > run.boat.x ? -1 : 1
-          return clamp((o.x + side * (SHIPS[k].width + 1.16) - run.boat.x) * 2, -1, 1)
-        }
-        continue
+    if (o.z < 1.45 || o.z > run.pace * (skilled ? 2.4 : 2) + 8 || o.passed || o.flight) continue
+    const offset = Math.abs(o.x - b.x)
+    let weight = 8,
+      half = 1.6
+    if (isObstacle(o.kind)) {
+      const ship = SHIPS[o.kind]
+      half = ship.width + 0.5
+      if (onArrival(run, o) < (skilled ? 1.05 : 1)) {
+        // Steer clear of anything that would repel the boat.
+        if (casual || offset > ship.width + 1 || o.z > b.speed * 0.9 + ship.length + 3) continue
+        const side = o.x > b.x ? -1 : 1
+        return { steer: clamp((o.x + side * (ship.width + 1.2) - b.x) * 2, -1, 1) }
       }
-      weight = skilled ? 18 : 9
-    }
-    const score = weight - o.z * 0.25 - Math.abs(o.x - run.boat.x) * (skilled ? 0.65 : 1.21)
+      weight = 7 + Math.min(14, ship.fuel * 1.4 + (skilled ? Math.sqrt(ship.bounty) * 2 : 0))
+    } else if (o.kind === 'ramp') continue
+    const time = (o.z - 2) / Math.max(1, b.speed - o.velocity)
+    if (Math.max(0, offset - half) > Math.max(0, time - 0.35) * sideways) continue
+    const score = weight - o.z * 0.2 - offset * 0.5
     if (score > best) {
-      target = o.x
+      target = o
       best = score
     }
   }
-  if (casual) {
-    const delta = target - run.boat.x - run.boat.vx * 0.16
-    // Occasional taps and drags with a dead zone, reacting about twice per second.
-    return Math.abs(delta) < 0.84 ? 0 : clamp(Math.round(delta * 1.21) / 6, -0.72, 0.72)
-  }
-  return clamp((target - run.boat.x - run.boat.vx * (skilled ? 0.125 : 0.09)) * 0.65, -1, 1)
+  const delta = target ? target.x - b.x - b.vx * (casual ? 0.16 : skilled ? 0.125 : 0.09) : 0
+  // Casual players use taps and drags with a dead zone, reacting about twice per second.
+  const steer = casual
+    ? Math.abs(delta) < 0.84
+      ? 0
+      : clamp(Math.round(delta * 1.21) / 6, -0.72, 0.72)
+    : clamp(delta * 0.65, -1, 1)
+  return { steer, target }
+}
+export const aim = (run: Race, mode: string) => plan(run, mode).steer
+
+/** Lift off when the target cannot be reached sideways with the throttle open. */
+export function lift(run: Race, mode: string) {
+  if (mode === 'idle' || mode === 'hold') return false
+  const b = run.boat
+  const { target } = plan(run, mode)
+  if (!target || !isObstacle(target.kind)) return false
+  const time = (target.z - 2) / Math.max(1, b.speed - target.velocity)
+  // Keep enough speed to break it afterwards.
+  if (run.advantage(target) < 1.12) return false
+  const gap = Math.abs(target.x - b.x) - SHIPS[target.kind].width - 0.5
+  const sideways = run.stats.lateral * Math.min(1.54, 0.89 + b.speed / 92)
+  return gap > Math.max(0, time - 0.3) * sideways * THROTTLE.open
 }
 
-export function play(levels: Levels, seed: number, mode: string, maxSeconds = 600, previous = new D(0)) {
-  const run = new Race(levels, seed, previous)
+export function play(levels: Levels, seed: number, mode: string, maxSeconds = 600) {
+  const run = new Race(levels, seed)
   let steering = 0,
-    fever = 0,
-    bumps = 0,
-    firstFev = 0,
+    gas = true,
+    lifted = 0,
     firstReach = 0,
+    firstSmash = 0,
     maxObjects = 0,
-    tankers = 0
+    fuel = 0
   for (let i = 0; i < maxSeconds * 60 && !run.end; i++) {
-    if (i % (mode === 'expert' ? 5 : mode === 'casual' ? 27 : 11) === 0) steering = aim(run, mode)
-    run.step(RACE.step, steering)
-    for (const e of run.events) {
-      if (e.type === 'sound' && e.cue === 'bump') bumps++
-      if (e.type === 'sound' && e.cue === 'heavy') tankers++
+    if (i % (mode === 'expert' ? 5 : mode === 'casual' ? 27 : 11) === 0) {
+      steering = aim(run, mode)
+      gas = !lift(run, mode)
     }
-    if (run.fever > 0) {
-      fever += RACE.step
-      firstFev ||= run.elapsed
-    }
+    if (!gas) lifted += RACE.step
+    run.step(RACE.step, steering, gas)
+    if (run.flips) firstSmash ||= run.elapsed
     if (run.place.index) firstReach ||= run.elapsed
     maxObjects = Math.max(maxObjects, run.course.entities.length)
+    fuel += run.fuel * RACE.step
     run.events.length = 0
   }
-  return { ...run.result(), fever, bumps, firstFev, firstReach, maxObjects, tankers }
+  return {
+    ...run.result(),
+    bumps: run.bumps,
+    tankers: run.tankers,
+    restarts: run.restarts,
+    lifted: lifted / run.elapsed,
+    fuel: fuel / run.elapsed / FUEL.tank,
+    firstReach,
+    firstSmash,
+    maxObjects,
+  }
 }
 function improve(levels: Levels, wallet: D) {
   const updated = { ...levels }
-  const weights = { motor: 1.42, rudder: 0.85, hull: 1.24, charm: 1.13 }
+  const weights = { motor: 1.42, rudder: 0.7, hull: 1.35 }
   for (let i = 0; i < 10000; i++) {
     const part = PARTS.reduce((a, b) =>
       price(a, updated[a]).div(weights[a]).lt(price(b, updated[b]).div(weights[b])) ? a : b,
@@ -107,12 +133,10 @@ if (typeof process !== 'undefined' && process.argv[1]?.endsWith('balance.ts')) {
   for (const mode of scenarios) {
     let levels = initialLevels(),
       wallet = new D(0),
-      total = 0,
-      peak = new D(0)
+      total = 0
     const table = []
     for (let n = 1; n <= count; n++) {
-      const r = play(levels, n + 97, mode, times, peak)
-      peak = D.max(peak, r.speed)
+      const r = play(levels, n + 97, mode, times)
       total += r.seconds + (n > 1 ? 12 : 0)
       table.push({
         run: n,
@@ -123,12 +147,13 @@ if (typeof process !== 'undefined' && process.argv[1]?.endsWith('balance.ts')) {
         kmh: format(r.speed, true),
         area: r.lap + '-' + STAGES[r.area % STAGES.length].name,
         river: Math.round(r.firstReach),
-        coins: r.coins,
-        flips: r.flips,
+        broken: r.flips,
         chain: r.chain,
         hit: r.bumps,
-        first: Math.round(r.firstFev),
-        fever: Math.round((r.fever / r.seconds) * 100) + '%',
+        first: r.firstSmash.toFixed(1),
+        fuel: Math.round(r.fuel * 100) + '%',
+        restart: r.restarts,
+        lifted: Math.round(r.lifted * 100) + '%',
         heavy: r.tankers,
         objects: r.maxObjects,
         reason: r.reason,

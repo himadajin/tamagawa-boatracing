@@ -170,10 +170,6 @@
   font-size: clamp(11px, 2.8vmin, 14px);
   letter-spacing: 0.035em;
 }
-#news.big b {
-  font: 500 clamp(28px, 8vmin, 44px)/1.1 var(--num);
-  letter-spacing: 0.25em;
-}
 .intro .road {
   opacity: 0;
 }
@@ -224,7 +220,7 @@
   }
 }
 .target {
-  --marker: #36584d;
+  --marker: #886734;
   position: absolute;
   transform: translate(-50%, -118%);
   display: grid;
@@ -237,9 +233,6 @@
   background: var(--marker);
   font-size: 15px;
   box-shadow: 0 2px 5px #01091255;
-}
-#rare-target {
-  --marker: #886734;
 }
 .target::after {
   position: absolute;
@@ -261,14 +254,8 @@
 .systems {
   bottom: var(--hud-bottom);
 }
-.gauges,
-.aux {
-  display: flex;
-  gap: 8%;
-  justify-content: space-between;
-}
 .gauge {
-  width: min(46%, 270px);
+  width: min(62%, 320px);
 }
 .g-text {
   display: flex;
@@ -289,13 +276,7 @@
   font-size: 12px;
   letter-spacing: 0.12em;
 }
-.fever span {
-  font: 600 15px/1 var(--num);
-  letter-spacing: 0.12em;
-  white-space: nowrap;
-}
-.track,
-.mult {
+.track {
   height: 4px;
   background: rgb(220 230 235/0.29);
   display: flex;
@@ -309,83 +290,15 @@
     transparent 10%
   );
 }
-.track i,
-.mult i {
+.track i {
   background: currentColor;
   width: 100%;
   height: 100%;
   transform-origin: left;
   transition: transform 0.095s linear;
 }
-.aux {
-  align-items: flex-end;
-  margin-bottom: 12px;
-  gap: 6px;
-}
-.aux > div:first-child {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  flex-wrap: wrap-reverse;
-}
-#damage,
-#load,
-#double {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-}
-#damage .ico {
-  font-size: 16px;
-}
-#damage b {
-  font: 500 16px/1 var(--num);
-}
-.critical,
 .low {
   color: var(--warning);
-}
-#double {
-  color: var(--amber);
-}
-.combo {
-  flex: none;
-  text-align: right;
-}
-.combo > div:first-child {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-}
-.combo span {
-  font: 500 12px/1 var(--num);
-  letter-spacing: 0.14em;
-}
-#combo {
-  font: 500 clamp(25px, 6.7vmin, 32px)/1 var(--num);
-}
-#multiplier {
-  font: 500 18px/1 var(--num);
-  margin-left: 5px;
-  color: #ffe4b9;
-}
-.mult {
-  height: 1px;
-  margin-top: 5px;
-}
-.hot .fever {
-  color: var(--amber);
-}
-.hot::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--amber);
-  animation: appear 0.35s ease-out;
 }
 #guide {
   position: absolute;
@@ -442,9 +355,6 @@
   .g-text b {
     font-size: 16px;
   }
-  .fever span {
-    font-size: 13px;
-  }
   .g-text .ico {
     font-size: 14px;
   }
@@ -468,9 +378,6 @@
   }
   .gauge {
     width: min(31%, 215px);
-  }
-  .aux {
-    margin-bottom: 6px;
   }
   .g-text {
     margin-bottom: 4px;
@@ -506,9 +413,6 @@
 }
 .orbital #news b {
   font-size: 15px;
-}
-.orbital #news.big b {
-  font-size: 23px;
 }
 .orbital #news span:not(:empty) {
   margin: 3px 0 0;

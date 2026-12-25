@@ -1,6 +1,6 @@
 import { D, distance, format } from '../game/economy'
 import { ordinal, STAGES } from '../game/stages'
-import { RACE } from '../game/balance'
+import { FUEL } from '../game/balance'
 import { isGold } from '../game/course'
 import { clamp } from '../game/math'
 import type { GameEvent, Race } from '../game/race'
@@ -22,26 +22,14 @@ const hud = `
     ${control('pause', '一時停止', 'pause')}
   </div>
   <div id="news" role="status"><i></i><b></b><span></span></div>
-  <div id="fuel-target" class="target">${icon('fuel')}</div><div id="rare-target" class="target">${icon('charm')}</div>
+  <div id="rare-target" class="target">${icon('charm')}</div>
   <div id="loot"></div>
   <div class="systems">
-    <div class="aux">
-      <div>
-        <div id="damage">${icon('shield')}<b></b></div>
-        <div id="load"></div>
-        <div id="double"></div>
-      </div>
-      <div class="combo">
-        <div><b id="combo">0</b><span> COMBO</span><b id="multiplier"></b></div>
-        <div class="mult"><i id="combo-time"></i></div>
-      </div>
-    </div>
     <div class="gauges">
       <div class="gauge fuel"><div class="g-text">${icon('fuel')}<span>燃料</span><b></b></div><div class="track"><i></i></div></div>
-      <div class="gauge fever"><div class="g-text">${icon('boost')}<span>FEVER</span><b></b></div><div class="track"><i></i></div></div>
     </div>
   </div>
-  <div id="guide"><span>←</span> 左右にドラッグして操舵 <span>→</span></div>
+  <div id="guide"></div>
 </section>`
 
 const write = (el: HTMLElement, s: string) => {
@@ -58,7 +46,7 @@ function pulse(el: HTMLElement, amount = 1.04) {
     easing: 'ease-out',
   })
 }
-function number(el: HTMLElement, value: D) {
+function number(el: HTMLElement, value: D | number) {
   const s = format(value, true)
   if (el.textContent === s) return
   write(el, s)
@@ -73,6 +61,9 @@ export class Hud {
   private shown = new D(0)
   private area = -1
   private refresh = 0
+  private keyboard = false
+  /** Seconds left to explain steering on the first run. */
+  private coach = 0
   private popupTime = 0
   private popupCash = new D(0)
   private label = ''
@@ -81,83 +72,52 @@ export class Hud {
   private current?: Bulletin
   private pending: Bulletin[] = []
   private priority = 0
-  private lastCombo = 0
   private reduced = false
   constructor(parent: HTMLElement, first: boolean) {
     parent.innerHTML = hud
     this.root = parent.querySelector('.racing')!
     for (const el of this.root.querySelectorAll<HTMLElement>('[id]')) this.ui[el.id] = el
-    for (const selector of [
-      '.combo',
-      '.fuel',
-      '.fever',
-      '.fuel i',
-      '.fever i',
-      '.fuel b',
-      '.fever b',
-      '.fever span',
-      '#damage b',
-      '#news i',
-      '#news b',
-      '#news span',
-    ]) {
+    for (const selector of ['.fuel', '.fuel i', '.fuel b', '#news i', '#news b', '#news span']) {
       this.ui[selector] = this.root.querySelector(selector)!
     }
-    this.ui.guide.hidden = !first
-    if (first && matchMedia('(pointer:fine)').matches)
-      this.ui.guide.textContent = 'ドラッグ または ← → キーで操舵'
+    this.keyboard = matchMedia('(pointer:fine)').matches
+    this.coach = first ? 9 : 0
   }
 
   targets(
     r: Race,
     project: (x: number, y: number, z: number) => { x: number; y: number; clearance: number },
   ) {
-    let fuelX = -1,
-      fuelY = -1
-    for (const rare of [false, true]) {
-      const el = this.ui[rare ? 'rare-target' : 'fuel-target']
-      const e = r.course.entities.find(
-        (e) =>
-          (rare ? isGold(e.kind) : e.kind === 'fuel') &&
-          e.z > 5.5 &&
-          e.z < Math.min(162, 72 + r.boat.speed * 1.32) &&
-          !e.passed &&
-          !e.flight,
-      )
-      el.hidden = !e
-      if (!e) continue
-      const p = project(e.x, rare ? 3.6 : 1.89, -e.z)
-      // A jump can put far-away rewards visually behind the driver's back.
-      // Keep both markers out of the helmet, especially at the Niagara drop.
-      if (p.y > 0.74) {
-        el.hidden = true
-        continue
-      }
-      const edge = clamp(p.x, 0.065, 0.935)
-      const limit = Math.abs(edge - 0.5) < 0.26 ? Math.min(0.49, p.clearance - 7 / innerHeight) : 0.68
-      let y = clamp(p.y, 0.226, limit)
-      if (!rare) {
-        fuelX = edge
-        fuelY = y
-      } else if (Math.abs(edge - fuelX) * innerWidth < 33 && Math.abs(y - fuelY) * innerHeight < 36) {
-        const offset = 37 / innerHeight
-        y = fuelY - offset > 0.216 ? fuelY - offset : fuelY + offset
-        if (y > limit) {
-          el.hidden = true
-          continue
-        }
-      }
-      el.style.left = edge * 100 + '%'
-      el.style.top = y * 100 + '%'
-      el.classList.toggle('left', p.x < edge)
-      el.classList.toggle('right', p.x > edge)
+    const el = this.ui['rare-target']
+    const e = r.course.entities.find(
+      (e) =>
+        isGold(e.kind) &&
+        e.z > 5.5 &&
+        e.z < Math.min(r.sight - 40, 72 + r.boat.speed * 1.32) &&
+        !e.passed &&
+        !e.flight,
+    )
+    el.hidden = !e
+    if (!e) return
+    const p = project(e.x, 3.6, -e.z)
+    // A jump can put far-away rewards visually behind the driver's back.
+    // Keep the marker out of the helmet, especially at the Niagara drop.
+    if (p.y > 0.74) {
+      el.hidden = true
+      return
     }
+    const edge = clamp(p.x, 0.065, 0.935)
+    const limit = Math.abs(edge - 0.5) < 0.26 ? Math.min(0.49, p.clearance - 7 / innerHeight) : 0.68
+    el.style.left = edge * 100 + '%'
+    el.style.top = clamp(p.y, 0.226, limit) * 100 + '%'
+    el.classList.toggle('left', p.x < edge)
+    el.classList.toggle('right', p.x > edge)
   }
 
   private tell(message: Bulletin, commentary: boolean) {
     const { title, priority } = message
     const line =
-      commentary || ['FEVER!', '接触・減速', '弾き返された！', '燃料残りわずか'].includes(title)
+      commentary || ['弾き返された！', '燃料残りわずか', '燃料切れ', 'エンジン再始動！'].includes(title)
         ? message.line
         : ''
     const stage = stageOf(title)
@@ -184,7 +144,6 @@ export class Hud {
     write(this.ui['#news i'], caption)
     write(this.ui['#news b'], title.replace(/[!！]$/u, ''))
     write(this.ui['#news span'], line)
-    n.classList.toggle('big', title === 'FEVER!')
     this.root.classList.toggle('intro', stage >= 0)
     if (!this.reduced)
       n.animate(
@@ -257,35 +216,19 @@ export class Hud {
     this.refresh = 0.035
     this.shown = r.cash.sub(this.shown).lt(10) ? r.cash : this.shown.add(r.cash.sub(this.shown).mul(0.535))
     number(ui.earnings, this.shown.round())
-    number(ui.speed, r.speed)
-    const travelled = distance(r.distance)
+    number(ui.speed, Math.round(r.speed))
+    const travelled = distance(new D(r.flow))
     write(ui.distance, travelled)
     ui.distance.style.setProperty('--distance-scale', fit(travelled, 10).replace('em', ''))
-    if (r.elapsed > 6.15 || Math.abs(r.boat.x) > 1.25) ui.guide.hidden = true
-    const fuel = r.fuel / RACE.tank
-    meter(ui['.fuel i'], fuel)
-    write(ui['.fuel b'], Math.ceil(r.fuel) + ' / ' + RACE.tank)
-    ui['.fuel'].classList.toggle('low', r.fuel < 14)
-    const fever = !!r.fever
-    this.root.classList.toggle('hot', fever)
-    const progress = fever ? r.fever / Math.max(r.fever + r.feverTime, RACE.feverDuration) : r.gauge / 100
-    meter(ui['.fever i'], progress)
-    write(ui['.fever b'], fever ? r.fever.toFixed(1) + '秒' : Math.floor(progress * 100) + '%')
-    write(ui['.fever span'], fever ? 'FEVER ×' + RACE.feverPayout : 'FEVER')
-    ui.load.hidden = r.fuelRate < 1.39
-    write(ui.load, '燃料消費 ×' + r.fuelRate.toFixed(1))
-    ui.damage.hidden = r.boat.integrity >= 99.5
-    write(ui['#damage b'], Math.max(0, Math.ceil(r.boat.integrity)) + '%')
-    ui.damage.classList.toggle('critical', r.boat.integrity < 34)
-    ui['.combo'].hidden = r.combo < 2
-    write(ui.combo, format(r.combo))
-    if (this.lastCombo !== r.combo) {
-      if (!reduced) pulse(ui.combo, 1.06)
-      this.lastCombo = r.combo
-    }
-    meter(ui['combo-time'], r.streak)
-    write(ui.multiplier, '×' + r.multiplier.toFixed(1))
-    ui.double.hidden = !r.double
-    write(ui.double, '賞金 ×2　' + Math.ceil(r.double) + '秒')
+    // The field waits for the player, so the first line stays until the throttle opens.
+    if (r.started) this.coach = Math.max(0, this.coach - dt)
+    ui.guide.hidden = r.started && !this.coach
+    const [go, turn] = this.keyboard
+      ? ['↑ キーを押して加速', '← → で操舵　↑ を離すと鋭く曲がる']
+      : ['画面に触れて加速', '左右に動かして操舵　離すと鋭く曲がる']
+    write(ui.guide, r.started ? turn : go)
+    meter(ui['.fuel i'], r.fuel / FUEL.tank)
+    write(ui['.fuel b'], Math.ceil(r.fuel) + ' / ' + FUEL.tank)
+    ui['.fuel'].classList.toggle('low', r.fuel < FUEL.low)
   }
 }

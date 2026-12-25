@@ -1,31 +1,72 @@
-import { clamp, mix, randomStream } from './math'
+import { clamp, randomStream } from './math'
 import { RAIL, FALLS } from './landmarks'
-import { locate, WAVE_TILES, type StageId } from './stages'
+import { locate, ordinal, WAVE_TILES, type StageId } from './stages'
 
-// Dimensions are half beam and half waterline length in metres.
-export const SHIPS = {
-  racer: { width: 0.68, length: 1.54, armor: 1.83, bounty: 1, speed: 0.39 },
-  gold: { width: 0.72, length: 1.55, armor: 1.38, bounty: 14, speed: 0.29 },
-  fishing: { width: 1.28, length: 3.46, armor: 3.83, bounty: 3, speed: 0.24 },
-  lantern: { width: 1.43, length: 5.985, armor: 4.5, bounty: 4, speed: 0.21 },
-  gondola: { width: 0.78, length: 5.425, armor: 2.42, bounty: 2, speed: 0.18 },
-  treasure: { width: 1.415, length: 3.625, armor: 2.9, bounty: 22, speed: 0.21 },
-  tanker: { width: 4.57, length: 15.24, armor: 12.9, bounty: 15, speed: 0.11 },
-  bullion: { width: 4.57, length: 15.24, armor: 14, bounty: 85, speed: 0.12 },
-  log: { width: 2.33, length: 0.51, armor: 2.55, bounty: 2, speed: 0 },
-  iceberg: { width: 2.01, length: 1.94, armor: 7.2, bounty: 6, speed: 0 },
-  meteor: { width: 1.54, length: 1.63, armor: 8, bounty: 7, speed: 0 },
-  pier: { width: 1.46, length: 5.94, armor: Infinity, bounty: 0, speed: 0 },
+interface Hull {
+  /** Half beam and half waterline length in metres. */
+  width: number
+  length: number
+  /** Jumping above this clears the obstacle. */
+  height: number
+  armor: number
+  bounty: number
+  /** Fuel recovered from the wreck, in tank units. */
+  fuel: number
+  /** Own speed in m/s, independent of the player. */
+  speed: number
+  /** Breaks everything softer than `force` within `radius` metres. */
+  blast?: { radius: number; force: number }
 }
+const hulls = <K extends string>(table: Record<K, Hull>) => table
+export const SHIPS = hulls({
+  // Hardness and fuel are relative to a racer, which counts as 1.
+  buoy: { width: 0.46, length: 0.46, height: 1.3, armor: 0.2, bounty: 0.2, fuel: 0.6, speed: 0 },
+  skiff: { width: 0.84, length: 2.8, height: 1.4, armor: 0.6, bounty: 0.7, fuel: 1.8, speed: 2.6 },
+  racer: { width: 0.68, length: 1.54, height: 1.49, armor: 1, bounty: 1, fuel: 3.2, speed: 5.5 },
+  gold: { width: 0.72, length: 1.55, height: 1.49, armor: 0.9, bounty: 8, fuel: 6, speed: 6 },
+  gondola: { width: 0.78, length: 5.425, height: 1.49, armor: 1.2, bounty: 1.6, fuel: 3.4, speed: 1.6 },
+  log: { width: 2.33, length: 0.51, height: 0.65, armor: 1.3, bounty: 1, fuel: 2, speed: 0 },
+  container: { width: 1.22, length: 3.03, height: 1.4, armor: 2.4, bounty: 2.6, fuel: 3.6, speed: 0 },
+  fishing: { width: 1.28, length: 3.46, height: 1.49, armor: 2.6, bounty: 3.4, fuel: 4.6, speed: 3.6 },
+  treasure: { width: 1.415, length: 3.625, height: 1.49, armor: 2, bounty: 14, fuel: 7, speed: 3 },
+  lantern: { width: 1.43, length: 5.985, height: 1.49, armor: 3.4, bounty: 4.5, fuel: 5, speed: 2.6 },
+  iceberg: { width: 2.01, length: 1.94, height: 1.49, armor: 6, bounty: 7, fuel: 5, speed: 0 },
+  meteor: { width: 1.54, length: 1.63, height: 1.49, armor: 7, bounty: 8, fuel: 5, speed: 0 },
+  // Large ships carrying fuel. The only things that explode.
+  barge: {
+    width: 2.5,
+    length: 8,
+    height: 2.6,
+    armor: 5,
+    bounty: 9,
+    fuel: 11,
+    speed: 1.8,
+    blast: { radius: 12, force: 3.4 },
+  },
+  tanker: {
+    width: 4.57,
+    length: 15.24,
+    height: 4.8,
+    armor: 11,
+    bounty: 18,
+    fuel: 14,
+    speed: 2.4,
+    blast: { radius: 14, force: 5 },
+  },
+  bullion: { width: 4.57, length: 15.24, height: 4.8, armor: 11, bounty: 60, fuel: 14, speed: 2.4 },
+  pier: { width: 1.46, length: 5.94, height: 8, armor: Infinity, bounty: 0, fuel: 0, speed: 0 },
+})
 export type Obstacle = keyof typeof SHIPS
 export const GATE_OFFSET = 2.18
-export type Item = 'coin' | 'crown' | 'fuel' | 'boost' | 'double' | 'fever' | 'ramp'
+export type Item = 'boost' | 'ramp'
 export type Kind = Obstacle | Item
 export const isObstacle = (k: Kind): k is Obstacle => k in SHIPS
-export const isCoin = (k: Kind) => k === 'coin' || k === 'crown'
 export const isGold = (k: Kind) => k === 'gold' || k === 'treasure' || k === 'bullion'
 export const isTanker = (k: Kind) => k === 'tanker' || k === 'bullion'
-export const isBoat = (k: Kind) => isObstacle(k) && !['pier', 'log', 'iceberg', 'meteor'].includes(k)
+const adrift: Kind[] = ['pier', 'buoy', 'log', 'container', 'iceberg', 'meteor']
+export const isBoat = (k: Kind) => isObstacle(k) && !adrift.includes(k)
+/** Too heavy to be shoved aside. The player is deflected around it. */
+export const isMajor = (k: Kind) => isTanker(k) || k === 'pier' || k === 'iceberg' || k === 'barge'
 
 export interface Entity {
   id: number
@@ -49,10 +90,17 @@ export interface Entity {
   strike?: number
   /** Signed flex of the port or starboard breakaway boost marker. */
   gateFlex?: number
-  pull: number
-  pullX: number
-  pullY: number
-  pullZ: number
+  /** Impact a flying wreck delivers to the next obstacle. */
+  energy: number
+  /** Height of the flight. A square hit skims the water, a glancing one goes over. */
+  lift: number
+  /** Remaining share of the original hardness. */
+  wear: number
+  /** Decaying velocity after being struck without breaking. */
+  shoveX: number
+  shoveZ: number
+  /** Age at which a wreck last ran into this hull without breaking it. */
+  jolt: number
 }
 export function entity(kind: Kind, x: number, z: number, id = 1, lane = 1): Entity {
   return {
@@ -73,43 +121,62 @@ export function entity(kind: Kind, x: number, z: number, id = 1, lane = 1): Enti
     chain: 0,
     flight: 0,
     flySpeed: 0,
-    pull: 0,
-    pullX: 0,
-    pullY: 0,
-    pullZ: 0,
+    energy: 0,
+    lift: 1,
+    wear: 1,
+    shoveX: 0,
+    shoveZ: 0,
+    jolt: -9,
   }
 }
 
-/** Arc followed by an item when the pickup radius pulls it in. */
-export function pullPoint(
-  e: Entity,
-  x: number,
-  y: number,
-  t: number,
-  out: { x: number; y: number; z: number },
-) {
-  const hop = Math.sin(t * Math.PI),
-    delta = e.pullX - x
-  out.x = mix(e.pullX, x, t * t) + hop * Math.sign(delta) * Math.min(1.8, 0.4 + Math.abs(delta) * 0.087)
-  out.z = mix(e.pullZ, 0, t)
-  out.y = mix(e.pullY, y + 0.32, t) + hop * (1.39 + Math.min(0.83, Math.abs(delta) * 0.079))
-}
-
 export const TILE = 60
+const SEGMENT = 56
+
+type Pattern = 'loose' | 'file' | 'row' | 'convoy' | 'pack'
+interface Traffic {
+  /** What belongs on this water, with relative frequencies. */
+  craft: Partial<Record<Obstacle, number>>
+  /** Large ships, each surrounded by a few small craft. */
+  large?: Obstacle[]
+}
+// Every kind needs a reason to be there. The race course itself only holds racers.
+// They keep following the player, but local craft take over further out.
+const traffic: Record<StageId, Traffic> = {
+  pool: { craft: { racer: 1 } },
+  river: { craft: { racer: 5, skiff: 3, fishing: 1.4, log: 1.2 } },
+  airport: { craft: { racer: 4, skiff: 2, fishing: 2.6, buoy: 1.4 } },
+  bay: { craft: { racer: 3, fishing: 3, container: 1.6, buoy: 1.6 }, large: ['tanker', 'barge'] },
+  canal: { craft: { racer: 3, skiff: 2.4, lantern: 3 }, large: ['barge'] },
+  rainbow: { craft: { racer: 3, lantern: 3, fishing: 1, buoy: 1.4 }, large: ['tanker', 'barge'] },
+  pacific: { craft: { racer: 2.4, fishing: 4, container: 2.4 }, large: ['tanker'] },
+  venice: { craft: { racer: 2, gondola: 6, skiff: 2 } },
+  suez: { craft: { racer: 2, skiff: 1.6, container: 2.4, buoy: 1.4 }, large: ['tanker', 'barge'] },
+  nile: { craft: { racer: 2, skiff: 3, fishing: 3, log: 1.6 } },
+  amazon: { craft: { racer: 1.6, skiff: 2.6, fishing: 2, log: 4 } },
+  falls: { craft: { racer: 3, log: 4, skiff: 2 } },
+  ice: { craft: { racer: 1.4, iceberg: 5, fishing: 2 }, large: ['tanker'] },
+  bermuda: { craft: { racer: 2, fishing: 3, container: 3 }, large: ['tanker', 'barge'] },
+  ancient: { craft: { racer: 2, log: 5, fishing: 2 } },
+  lava: { craft: { racer: 2.4, meteor: 5 } },
+  galaxy: { craft: { racer: 2.4, meteor: 5 }, large: ['tanker'] },
+  saturn: { craft: { racer: 2, meteor: 6 }, large: ['tanker'] },
+  hole: { craft: { racer: 2, meteor: 6 }, large: ['tanker'] },
+  edge: { craft: { racer: 2, meteor: 5 }, large: ['tanker'] },
+}
+const opening: Pattern[] = ['loose', 'file', 'loose', 'row']
+
 /** All placements are relative to the player, including the first pack at the line. */
 export class Course {
   entities: Entity[] = []
   private id = 1
   private rand: () => number
   private cursor = 0
-  private tailX = 0
   private slots = 0
-  private nextFuel = 185
-  private nextTool = 127
+  private nextGate = 640
   private nextSurprise: number
-  private nextRamp = 358
+  private nextRamp = 760
   private nextTile = 0
-  private nextFleet = 468
   special = ''
   constructor(seed: number) {
     this.rand = randomStream(seed)
@@ -122,48 +189,99 @@ export class Course {
     this.entities.push(obj)
     return obj
   }
+  private bib() {
+    return 1 + Math.floor(this.rand() * 5)
+  }
+  /** Skip a position already taken instead of spawning interpenetrating hulls. */
+  private place(kind: Obstacle, x: number, z: number, width: number, speed = SHIPS[kind].speed) {
+    const a = SHIPS[kind]
+    const limit = width - a.width
+    const at = clamp(x, -limit, limit)
+    for (let i = this.entities.length - 1; i >= Math.max(0, this.entities.length - 40); i--) {
+      const o = this.entities[i]
+      if (!isObstacle(o.kind)) continue
+      const b = SHIPS[o.kind]
+      if (Math.abs(o.x - at) < a.width + b.width + 0.35 && Math.abs(o.z - z) < a.length + b.length + 0.6)
+        return
+    }
+    return this.spawn(kind, at, z, speed, this.bib())
+  }
 
-  private obstacle(stage: StageId): Obstacle {
+  private pick(stage: StageId): Obstacle {
+    const entries = Object.entries(traffic[stage].craft) as [Obstacle, number][]
+    let r = this.rand() * entries.reduce((n, [, weight]) => n + weight, 0)
+    for (const [kind, weight] of entries) if ((r -= weight) <= 0) return kind
+    return 'racer'
+  }
+  private choose(stage: StageId, area: number): Pattern {
+    if (this.slots <= opening.length) return opening[this.slots - 1]
     const r = this.rand()
-    switch (stage) {
-      case 'pool':
-        return 'racer'
-      case 'river':
-        return r < 0.15 ? 'fishing' : 'racer'
-      case 'bay':
-      case 'suez':
-        return r < 0.33 ? 'tanker' : r < 0.69 ? 'fishing' : 'racer'
-      case 'canal':
-      case 'rainbow':
-        return r < 0.52 ? 'lantern' : 'racer'
-      case 'venice':
-        return r < 0.68 ? 'gondola' : 'racer'
-      case 'amazon':
-      case 'ancient':
-      case 'nile':
-        return r < 0.43 ? 'log' : r < 0.67 ? 'fishing' : 'racer'
-      case 'ice':
-        return r < 0.58 ? 'iceberg' : r < 0.75 ? 'tanker' : 'fishing'
-      case 'galaxy':
-      case 'saturn':
-      case 'hole':
-      case 'edge':
-      case 'lava':
-        return r < 0.4 ? 'meteor' : r < 0.57 ? 'tanker' : 'racer'
-      default:
-        return r < 0.45 ? 'fishing' : r < 0.8 ? 'racer' : 'tanker'
+    if (traffic[stage].large && r < 0.3) return 'convoy'
+    // Tight groups only pay off once a wreck has energy to spare.
+    if (area > 5 && r < 0.3 + Math.min(0.3, area * 0.02)) return 'pack'
+    return r < 0.72 ? 'loose' : r < 0.87 ? 'file' : 'row'
+  }
+
+  // Early targets stand far enough apart to be aimed at one by one.
+  private pattern(stage: StageId, area: number, z: number, x: number, width: number) {
+    const rnd = this.rand
+    const open = width - 1.2
+    const spread = (n: number) => {
+      // Divide the width into lanes, so that there is always something to aim at and a way past.
+      const first = Math.floor(rnd() * 3)
+      for (let i = 0; i < n; i++) {
+        const lane = ((i + first) % 3) - 1
+        this.place(
+          this.pick(stage),
+          lane * open * 0.62 + (rnd() - 0.5) * open * 0.5,
+          z + ((i + rnd() * 0.6) * SEGMENT) / n,
+          width,
+        )
+      }
+    }
+    const extra = Math.min(4, Math.floor(area / 3))
+    switch (this.choose(stage, area)) {
+      case 'loose':
+        spread(3 + extra)
+        break
+      case 'file':
+        for (let i = 0; i < 3; i++) this.place('racer', x, z + 4 + i * 15, width)
+        spread(1 + extra)
+        break
+      case 'row':
+        for (let i = -1; i <= 1; i++) this.place('racer', x * 0.4 + i * 4.6, z + 22 + i * 2.5, width)
+        spread(1 + extra)
+        break
+      case 'convoy': {
+        const large = traffic[stage].large!
+        const kind = large[Math.floor(rnd() * large.length)]
+        const { width: beam, length, speed } = SHIPS[kind]
+        this.place(kind, x, z + 26, width)
+        for (const side of [-1, 1])
+          this.place(this.pick(stage), x + side * (beam + 2.4), z + 26 + side * length * 0.5, width, speed)
+        spread(1 + extra)
+        break
+      }
+      case 'pack':
+        for (let row = 0; row < 3; row++)
+          for (let i = 0; i <= row; i++)
+            this.place('racer', x + (i - row / 2) * 3.1, z + 14 + row * 5.6, width)
+        spread(extra)
+        break
     }
   }
 
-  fill(position: number, pace: number, sight: number, fever: boolean) {
+  fill(position: number, sight: number) {
     const rnd = this.rand
     if (!this.cursor) {
+      const { width } = locate(0)
       for (let i = 0; i < 5; i++) {
         const x = [-7.8, -3.42, 3.65, 7.5, -6.3][i]
-        this.spawn('racer', x, [14, 19, 25, 12, 35][i], pace * (0.41 + i * 0.04), i + 1)
+        this.spawn('racer', x, [14, 19, 25, 12, 35][i], SHIPS.racer.speed + i * 0.3, i + 1)
       }
-      this.spawn('racer', 0.28, 268, pace * 0.211, 2)
-      this.cursor = 12
+      // Dead ahead, once the boat has gathered enough speed to flip it.
+      this.place('racer', 0.2, 40, width)
+      this.cursor = 62
     }
     while (this.nextTile < position + sight) {
       const at = locate(this.nextTile + 1)
@@ -173,126 +291,56 @@ export class Course {
       if (at.stage.id === 'falls') {
         for (const at of [FALLS.brink, FALLS.rapid])
           if (tile === Math.floor(at / TILE))
-            this.ramp(this.nextTile + (at % TILE) - position, 0, pace, true, false, at === FALLS.brink)
+            this.spawn('ramp', 0, this.nextTile + (at % TILE) - position, 0, 2)
       }
-      if (at.stage.id === 'pacific' && WAVE_TILES.includes(tile)) {
-        this.ramp(this.nextTile + 30 - position, 0, pace, false, true)
-      }
-      if (at.stage.id === 'bermuda' && tile % 2 === 0) {
-        this.spawn('boost', 0, this.nextTile + 30 - position)
-        for (let j = 0; j < 7; j++)
-          this.spawn('crown', Math.sin(j * 1.04) * 2.4, this.nextTile + 36 + j * 2.9 - position)
-      }
-      if (at.stage.id === 'bay' && tile === 1)
-        this.spawn('tanker', -6.45, this.nextTile + 27 - position, pace * 0.105)
+      if (at.stage.id === 'pacific' && WAVE_TILES.includes(tile))
+        this.spawn('ramp', 0, this.nextTile + 30 - position, 0, 3)
+      if (at.stage.id === 'bermuda' && tile % 2 === 0) this.spawn('boost', 0, this.nextTile + 30 - position)
       this.nextTile += TILE
     }
     while (this.cursor < position + sight) {
       const d = this.cursor,
         z = d - position,
-        { stage, width, lap } = locate(d + 28)
+        { stage, width } = locate(d + 28)
       const open = width - 1.8,
-        stageId = stage.id
-      const ticket = this.slots++,
-        density = 1 + Math.min(1.25, lap * 0.14) + (fever ? 0.32 : 0)
-      const segment = 56
-      const style = ticket < 2 ? 0 : Math.floor(rnd() * 6)
-      const from = clamp(this.tailX, -open, open)
-      const target =
-        ticket === 0 ? 0 : ticket === 1 ? -2.65 : ticket === 2 ? 0.4 : (rnd() - 0.5) * open * 1.54
-      const count = Math.ceil((style === 5 ? 11 : 7) * density)
-      for (let i = 0; i < count; i++) {
-        const t = i / count
-        const curve = style === 1 ? Math.sin(t * 6.28) * 2.8 : style === 2 ? Math.sin(t * 3.14) * 3.66 : 0
-        const x = clamp(mix(from, target, t) + curve, -open, open)
-        const rich = ticket > 1 && rnd() < 0.059
-        this.spawn(rich ? 'crown' : 'coin', x, z + t * segment)
-        if ((style === 5 || fever) && ticket > 1) {
-          for (const s of [-1, 1])
-            this.spawn('coin', clamp(x + s * 1.43, -open, open), z + t * segment + 0.64)
-        }
+        id = stage.id
+      this.slots++
+      const x = (rnd() - 0.5) * open * 1.3
+      this.pattern(id, ordinal(locate(d + 28)), z, x, width)
+      if (d >= this.nextGate && id !== 'pool') {
+        this.spawn('boost', clamp(x + (rnd() - 0.5) * 5, -open, open), z - 9)
+        this.nextGate += 190 + rnd() * 150
       }
-      this.tailX = target
-      if (d >= this.nextFuel) {
-        const x = (this.nextFuel % 432 < 215 ? -1 : 1) * Math.min(open, 4.12 + 0.44 * open * rnd())
-        this.spawn('fuel', x, z + 12)
-        this.nextFuel += 199 + rnd() * 78
-      }
-      if (d >= this.nextTool) {
-        const k: Item = ticket < 6 ? 'boost' : rnd() < 0.45 ? 'boost' : rnd() < 0.57 ? 'double' : 'fever'
-        this.spawn(k, clamp(target + (rnd() - 0.5) * 5, -open, open), z + 40)
-        this.nextTool += 128 + rnd() * 90
-      }
-      if (d >= this.nextRamp && stageId !== 'falls' && stageId !== 'pacific') {
-        this.ramp(z + 28, clamp(this.tailX, -open + 1, open - 1), pace, false)
+      if (d >= this.nextRamp && id !== 'pool' && id !== 'falls' && id !== 'pacific') {
+        this.spawn('ramp', clamp((rnd() - 0.5) * open, -open + 1, open - 1), z + 50)
         this.nextRamp += 494 + 240 * rnd()
-      }
-      if (ticket >= 2) {
-        const n = Math.floor(density * (0.68 + rnd() * 0.93))
-        for (let i = 0; i < n; i++) {
-          const kind = this.obstacle(stageId)
-          const limit = width - SHIPS[kind].width
-          const x = ticket < 5 ? (ticket % 2 ? -1 : 1) * 0.71 * open : (rnd() * 2 - 1) * limit
-          const at = z + 8 + i * 13 + rnd() * 27
-          const speed = pace * SHIPS[kind].speed * (0.82 + 0.36 * rnd())
-          this.spawn(kind, x, at, speed, 1 + Math.floor(rnd() * 5))
-          if (kind !== 'racer' && rnd() < 0.65) {
-            this.spawn('crown', x - Math.sign(x) * (SHIPS[kind].width + 1.18), at + 7, speed)
-          }
-        }
-      }
-      if (d >= this.nextFleet) {
-        const size = stageId === 'pool' ? 3 : fever ? 12 : 5
-        for (let i = 0; i < size; i++) {
-          const x = ((i % 3) - 1) * 3.46 + (rnd() - 0.5) * 0.75
-          this.spawn('racer', x, z + 16 + Math.floor(i / 3) * 7 + rnd(), pace * 0.28, 1 + (i % 5))
-        }
-        for (let j = 0; j < 5; j++)
-          this.spawn('crown', (j - 2) * 1.78, z + 32 + Math.floor(size / 3) * 7, pace * 0.28)
-        this.nextFleet += 408 + rnd() * 312
       }
       if (d >= this.nextSurprise) {
         const r = rnd()
-        const x = (rnd() - 0.5) * open
-        if (r < 0.62) {
-          const kind = stageId === 'bay' || stageId === 'suez' ? 'bullion' : r < 0.3 ? 'treasure' : 'gold'
-          this.spawn(kind, x, z + 23, pace * SHIPS[kind].speed)
+        const at = (rnd() - 0.5) * open
+        if (r < 0.7 || id === 'pool') {
+          const kind =
+            id === 'bay' || id === 'suez' ? 'bullion' : r < 0.35 && id !== 'pool' ? 'treasure' : 'gold'
+          this.place(kind, at, z + 48, width)
           this.special =
             kind === 'gold' ? '黄金艇が出現！' : kind === 'treasure' ? '宝船が出現！' : '黄金タンカー出現！'
-        } else if (r < 0.86) {
-          for (let i = 0; i < 75; i++)
-            this.spawn(
-              i % 6 ? 'coin' : 'crown',
-              clamp(x + ((i % 9) - 4) * 1.4, -open, open),
-              z + Math.floor(i / 9) * 3.7,
-            )
-          this.special = 'コイン大漁区間！'
         } else {
           // Stagger teams between rows, so adjacent riders in the same
-          // column do not all wear the same bib. Keep spawn timing and RNG.
-          for (let j = 0; j < 20; j++)
+          // column do not all wear the same bib.
+          for (let j = 0; j < 15; j++)
             this.spawn(
               'racer',
-              clamp(((j % 5) - 2) * 3, -open, open),
-              z + Math.floor(j / 5) * 6.3,
-              pace * 0.31,
+              clamp(((j % 5) - 2) * 3.4, -open, open),
+              z + SEGMENT + Math.floor(j / 5) * 9,
+              SHIPS.racer.speed,
               1 + ((j + 2 * Math.floor(j / 5)) % 5),
             )
           this.special = '大船団が接近中！'
+          this.cursor += SEGMENT
         }
-        this.nextSurprise += 940 + rnd() * 1170
+        this.nextSurprise += 740 + rnd() * 900
       }
-      this.cursor += segment
-    }
-  }
-  private ramp(z: number, x: number, pace: number, big: boolean, swell = false, drop = false) {
-    this.spawn('ramp', x, z).lane = swell ? 3 : big ? 2 : 1
-    const time = big ? 2.3 : 1.36
-    for (let i = 1; i <= 7; i++) {
-      const a = i / 8
-      const obj = this.spawn(i === 4 ? 'crown' : 'coin', x, z + time * pace * a)
-      if (drop) obj.lane = 4
-      obj.y = (big ? 7 : 2.85) * 4 * a * (1 - a)
+      this.cursor += SEGMENT
     }
   }
 }

@@ -8,24 +8,21 @@ import { RACE } from '../src/game/balance'
 const results: Result = {
   cash: new D('3.41e2394'),
   distance: new D('3.323e485'),
-  speed: new D('9e433'),
+  speed: new D(588),
   flips: 404,
-  combo: 1540,
   area: 22,
   lap: 1,
   seconds: 268,
-  coins: 2834,
-  fevers: 11,
   chain: 7,
   reason: 'fuel',
 }
 test('巨大な記録、称号、各種設定と装備をJSONで往復する', () => {
   const save = freshSave()
-  save.levels = { motor: 1024, rudder: 124, hull: 948, charm: 3000 }
+  save.levels = { motor: 1024, rudder: 124, hull: 948 }
   save.settings.quality = 'low'
   save.settings.muteMusic = true
   save.settings.sensitivity = 1.5
-  const first = settle(save, results, [100, 300, 1225])
+  const first = settle(save, results)
   assert.equal(first.title, '多摩川の神')
   assert.equal(first.laps, 1)
   assert.equal(first.runs, 1)
@@ -35,17 +32,16 @@ test('巨大な記録、称号、各種設定と装備をJSONで往復する', (
     cash: false,
     distance: false,
     area: false,
-    combo: false,
+    chain: false,
   })
 })
-test('巨大な賞金でも出走直後に作ったセーブを次回読み込める', () => {
+test('極端なレベルでも出走直後に作ったセーブを次回読み込める', () => {
   const save = freshSave()
   const level = 1e14
-  save.levels = { motor: level, rudder: level, hull: level, charm: level }
+  save.levels = { motor: level, rudder: level, hull: level }
   const run = new Race(save.levels)
   for (let i = 0; i < 60; i++) run.step(RACE.step, 0)
-  const next = settle(save, run.result(), run.milestones)
-  assert(new D(next.cash).e > 1e12)
+  const next = settle(save, run.result())
   assert.deepEqual(parseSave(JSON.stringify(next)), next)
 })
 
@@ -53,13 +49,13 @@ test('途中保存とリザルトは同じ出走前残高から精算し、二�
   const save = freshSave()
   save.cash = save.totalCash = '8100'
   const r = new Race(save.levels)
-  for (let i = 0; i < 180; i++) r.step(RACE.step, 0)
-  const intermediate = settle(save, r.result('recovered'), r.milestones)
+  for (let i = 0; i < 480; i++) r.step(RACE.step, 0)
+  const intermediate = settle(save, r.result('recovered'))
   assert.equal(intermediate.cash, intermediate.totalCash)
   const recovered = parseSave(JSON.stringify(intermediate))
   assert.equal(recovered.cash, r.cash.add(8100).toString())
-  for (let i = 0; i < 240; i++) r.step(RACE.step, 0)
-  const after = settle(save, r.result('return'), r.milestones)
+  for (let i = 0; i < 900; i++) r.step(RACE.step, 0)
+  const after = settle(save, r.result('return'))
   assert.equal(after.cash, r.cash.add(8100).toString())
   assert.equal(after.runs, 1)
   assert.equal(save.cash, '8100')
@@ -92,12 +88,10 @@ test('読み込む設定を検証し、自由入力を画面に差し込まな�
     JSON.stringify({
       ...save,
       title: '<div>',
-      milestones: [-1, 300, 100, 300, 'text'],
       settings: { quality: 'ultra', sensitivity: 100, effects: -3, music: 'no', commentary: 1 },
     }),
   )
   assert.equal(data.title, '新人選手')
-  assert.deepEqual(data.milestones, [100, 300])
   assert.equal(data.settings.sensitivity, 1.8)
   assert.equal(data.settings.quality, 'auto')
   assert.equal(data.settings.effects, 0)
@@ -105,19 +99,18 @@ test('読み込む設定を検証し、自由入力を画面に差し込まな�
   assert.equal(data.settings.commentary, true)
 })
 
-test('称号一覧は到達水域と最高速の両方を反映し、表示中の称号は従来の優先順を保つ', () => {
-  const cases: [number, string, string, number][] = [
-    [0, '0', '新人選手', 1],
-    [3, '100', '東京湾の支配者', 3],
-    [6, '1225', '音速の競艇選手', 5],
-    [6, '40000', '地球最速の選手', 6],
-    [13, '40000', '七つの海の覇者', 7],
-    [16, '1079252849', '銀河級競艇選手', 8],
-    [16, '1079252849.01', '時空を超えし者', 9],
-    [20, '1e23', '多摩川の神', 10],
+test('称号は到達水域だけで決まり、表示中の称号は一覧で最後に獲得したものと一致する', () => {
+  const cases: [number, string, number][] = [
+    [0, '新人選手', 1],
+    [1, '多摩川のエース', 2],
+    [3, '東京湾の支配者', 3],
+    [6, '太平洋の怪物', 4],
+    [13, '七つの海の覇者', 5],
+    [16, '銀河級競艇選手', 6],
+    [20, '多摩川の神', 7],
   ]
-  for (const [bestArea, bestSpeed, name, count] of cases) {
-    const save = parseSave(JSON.stringify({ ...freshSave(), bestArea, bestSpeed }))
+  for (const [bestArea, name, count] of cases) {
+    const save = parseSave(JSON.stringify({ ...freshSave(), bestArea, bestSpeed: '1e9' }))
     const earned = titles(save).filter((t) => t.unlocked)
     assert.equal(save.title, name)
     assert.equal(earned.length, count)

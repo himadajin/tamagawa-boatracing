@@ -73,7 +73,7 @@ export class ChaseCam {
     cam.position.set(r.boat.x, height + this.elevation * 0.95, distance)
     cam.rotation.set(-(0.157 + 0.03 * fast + 0.036 * wide + 0.118 * falling), 0, 0)
     const space = orbitalLeg(r.place)
-    cam.fov = mix(53, 46 + 7 * space, wide) + fast * 2.5
+    cam.fov = mix(53, 46 + 7 * space, wide) + fast * 2.5 + 7 * clamp((r.boat.speed - 30) / 150)
     this.offset(0.5, 0.5 + space * (0.084 + 0.013 * wide))
   }
   // Recompose a single frozen finish frame into the unobscured part of

@@ -121,9 +121,10 @@ class Game {
         this.stopTime = Math.max(0, this.stopTime - dt)
         raceDt *= 0.065
       }
-      r.advance(raceDt, this.input.value)
-      if (!this.save.settings.reduced && r.events.some((e) => e.type === 'burst' && e.effect === 'light'))
-        this.stopTime = 0.18
+      r.advance(raceDt, this.input.value, this.input.gas)
+      if (!this.save.settings.reduced)
+        for (const e of r.events)
+          if (e.type === 'bump' && e.hold) this.stopTime = Math.max(this.stopTime, e.hold)
       this.hud!.update(r, dt, this.save.settings.commentary, this.save.settings.reduced)
       this.sound.update(r)
       if (r.elapsed >= this.checkpointAt) {
@@ -149,7 +150,7 @@ class Game {
 
   private checkpoint() {
     if (this.run && ['race', 'pause', 'settings'].includes(this.screen)) {
-      this.store.put(settle(this.save, this.run.result('recovered'), this.run.milestones))
+      this.store.put(settle(this.save, this.run.result('recovered')))
     } else this.store.put(this.save)
   }
   private background() {
@@ -210,16 +211,13 @@ class Game {
     }
     canvas.setAttribute(
       'aria-label',
-      screen === 'race' ? '左右のドラッグまたは矢印キーで操舵' : '多摩川ボートレース場',
+      screen === 'race'
+        ? '画面に触れている間は加速、左右のドラッグで操舵。キーボードは上キーで加速、左右キーで操舵'
+        : '多摩川ボートレース場',
     )
   }
   private race() {
-    this.run = new Race(
-      this.save.levels,
-      Math.floor(Math.random() * 0x7fffffff),
-      new D(this.save.bestSpeed),
-      this.save.milestones,
-    )
+    this.run = new Race(this.save.levels, Math.floor(Math.random() * 0x7fffffff))
     this.checkpointAt = 0
     this.stopTime = 0
     this.show('race')
@@ -230,7 +228,7 @@ class Game {
     const r = this.run.result()
     const records = newRecords(this.save, r)
     const previousTitle = this.save.title
-    this.save = settle(this.save, r, this.run.milestones)
+    this.save = settle(this.save, r)
     this.store.put(this.save)
     this.show('result')
     ui.innerHTML = resultScreen(
@@ -383,7 +381,7 @@ class Game {
       this.save.settings.quality = el.value as Quality
       this.applySettings(true)
     }
-    if (el.id === 'effects') this.sound.play('coin')
+    if (el.id === 'effects') this.sound.play('purchase')
     const file = el.files?.[0]
     if (el.id === 'upload' && file) {
       el.value = ''

@@ -1,6 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { ECONOMY, EVOLUTIONS, PART_DATA, RACE, UPGRADES, type Levels, type Part } from './balance'
-import { clamp } from './math'
+import { EVOLUTIONS, ECONOMY, PART_DATA, RACE, UPGRADES, type Levels, type Part } from './balance'
 
 Decimal.set({ precision: 36, rounding: Decimal.ROUND_HALF_UP })
 export { Decimal as D }
@@ -127,13 +126,13 @@ export function buy(part: Part, levels: Levels, cash: Decimal, batch: Batch) {
   if (!quote.canBuy) return null
   return { ...quote, cash: cash.sub(quote.cost), levels: { ...levels, [part]: quote.to } }
 }
+/** Cruising speed in km/h. Every level adds a little, approaching an asymptote. */
 export function topSpeed(l: number) {
-  return Decimal.pow(ECONOMY.speedGrowth, l - 1)
-    .mul(RACE.speed)
-    .mul(Decimal.pow(ECONOMY.speedEvolution, tier(l)))
+  return RACE.speed + ((RACE.distantSpeed - RACE.speed) * (l - 1)) / (l - 1 + RACE.speedHalf)
 }
-export function payout(l: number) {
-  return Decimal.pow(ECONOMY.incomeGrowth, l - 1).mul(Decimal.pow(ECONOMY.incomeEvolution, tier(l)))
+export function spoolUp(level: number) {
+  const { spoolUp, quickest, gain } = UPGRADES.motor
+  return quickest + (spoolUp - quickest) / (1 + gain * (level - 1))
 }
 export function handling(level: number) {
   const stats = UPGRADES.rudder
@@ -150,10 +149,6 @@ export function performanceText(part: Part, l: number) {
       return (handling(l) * 100).toFixed(l < 35 ? 0 : l < 340 ? 1 : 2) + '%'
     case 'hull':
       return format(impact(l) * 10, true)
-    case 'charm': {
-      const p = payout(l)
-      return '×' + (p.lt(100) ? p.toDecimalPlaces(2).toString() : format(p, true))
-    }
   }
 }
 
@@ -166,55 +161,27 @@ export function performanceChange(part: Part, level: number, to: number) {
     const delta = (handling(to) - handling(level)) * 100
     return { before, after: '+' + Number(delta.toPrecision(2)) + 'pt' }
   }
-  if (part === 'hull')
-    return { before, after: '+' + Number(((impact(to) - impact(level)) * 10).toPrecision(3)) }
-  return { before, after }
+  const delta = part === 'hull' ? (impact(to) - impact(level)) * 10 : topSpeed(to) - topSpeed(level)
+  return { before, after: '+' + Number(delta.toPrecision(3)) }
 }
 
 export function capabilities(levels: Levels) {
-  const { motor, hull, rudder, charm } = levels
+  const { motor, hull, rudder } = levels
   const max = topSpeed(motor)
-  const log = max.div(RACE.speed).ln().toNumber()
   const turn = handling(rudder)
-  const strength = impact(hull)
-  const engine = UPGRADES.motor,
-    accessory = UPGRADES.charm
   const { shockLevel, wakeLevel } = UPGRADES.hull
   return {
-    max,
-    log,
-    strength,
+    /** Cruising speed in m/s. */
+    cruise: max / 3.6,
+    strength: impact(hull),
     turn,
-    payout: payout(charm),
-    charge: 0.205 + 0.26 * (1 - 1 / (1 + (hull + motor + charm - 3) * 0.083)),
-    income: payout(charm).mul(max.div(RACE.speed).pow(ECONOMY.speedExponent)),
-    acceleration:
-      engine.initialAcceleration +
-      Math.min(engine.maxGain, Math.log(motor) * engine.accelerationGain + tier(motor) * engine.perEvolution),
+    /** Seconds to nearly full speed. */
+    spoolUp: spoolUp(motor),
     grip: 5.2 + (turn - 1) * UPGRADES.rudder.grip,
     lateral: 10 + (turn - 1) * UPGRADES.rudder.lateral,
-    magnet:
-      accessory.magnet + accessory.magnetGain * (charm - 1) + accessory.magnetPerEvolution * tier(charm),
-    pickup:
-      accessory.pickup +
-      Math.min(
-        accessory.maxPickupGain,
-        (charm - 1) * accessory.pickupGain + tier(charm) * accessory.pickupPerEvolution,
-      ),
     shock: hull >= shockLevel ? 3.4 + Math.sqrt(hull - shockLevel) * 0.75 : 0,
     wake: hull >= wakeLevel ? 1.6 + Math.sqrt(hull - wakeLevel) * 0.55 : 0,
-    resilience: Math.sqrt(strength),
-    energy: clamp(Math.log1p(log) * 0.35),
+    energy: ((max - RACE.speed) / (RACE.distantSpeed - RACE.speed)) ** 0.6,
   }
 }
 export type Stats = ReturnType<typeof capabilities>
-
-/** Displayed speed grows without a level cap. Physical speed has an asymptote. */
-export function scrollSpeed(logTop: number, throttle: number) {
-  const scale = Math.max(0, logTop + Math.log(Math.max(1, throttle)))
-  return (
-    (RACE.scroll + (RACE.maxScroll - RACE.scroll) * (1 - Math.exp(-scale * 0.176))) *
-    Math.min(1, throttle) ** 0.74 *
-    (1 + Math.max(0, throttle - 1) * 0.1)
-  )
-}
