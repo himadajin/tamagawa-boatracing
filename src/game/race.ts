@@ -39,7 +39,16 @@ export type GameEvent =
   | { type: 'sound'; cue: Cue }
   /** A short remark without a prize. */
   | { type: 'note'; label: string }
-  | { type: 'burst'; effect: Burst; x: number; z: number; y: number; count: number; source?: Obstacle }
+  | {
+      type: 'burst'
+      effect: Burst
+      x: number
+      z: number
+      y: number
+      count: number
+      source?: Obstacle
+      id?: number
+    }
   /** `hold` nearly freezes the picture for that many seconds. */
   | { type: 'bump'; strength: number; hold?: number }
 export interface Result {
@@ -158,11 +167,12 @@ export class Race {
   private message(title: string, line = '', priority = 1, keep = false) {
     this.events.push({ type: 'message', title, line, priority, keep })
   }
-  private burst(effect: Burst, x = this.boat.x, z = 0, count = 14, y = 0.6, source?: Obstacle) {
+  private burst(effect: Burst, x = this.boat.x, z = 0, count = 14, y = 0.6, source?: Obstacle, id?: number) {
     this.events.push({
       type: 'burst',
       effect,
       source,
+      id,
       x,
       z,
       y,
@@ -269,7 +279,15 @@ export class Race {
     )
     const heavy = big || kind === 'barge'
     this.cue(heavy ? 'heavy' : isGold(kind) ? 'cash' : data.blast ? 'boom' : 'flip')
-    this.burst(data.blast ? 'blast' : heavy ? 'explosion' : 'impact', e.x, e.z, heavy ? 49 : 19, 0.6, kind)
+    this.burst(
+      data.blast ? 'blast' : heavy ? 'explosion' : 'impact',
+      e.x,
+      e.z,
+      heavy ? 49 : 19,
+      0.6,
+      kind,
+      e.id,
+    )
     if (big) this.message('タンカー撃破！', '1号艇と接触、タンカーの方が転覆しました。', 4)
     if (isGold(kind)) this.message('大漁ボーナス！', '臨時賞金をお支払いします。', 3)
     if (data.blast) this.detonate(e, data.blast.radius, data.blast.force * toughness(area))

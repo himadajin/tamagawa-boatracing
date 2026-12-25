@@ -22,6 +22,7 @@ import { surfaceMaterial } from './materials'
 import { Beacons } from './beacon'
 import { trainingRamp } from './equipment'
 import { container, deckLoad, liquidTank } from './marine'
+import { coreScale } from './wreckage'
 import { vessel } from './vessels'
 
 const styled: Kind[] = ['fishing', 'lantern', 'gondola', 'log', 'buoy', 'skiff', 'container', 'barge']
@@ -290,7 +291,15 @@ export class Traffic {
             fade,
           )
         } else if (air) {
-          b.add(x, lift + ocean, z, air * 0.894, air * e.vx * 0.142, air * Math.PI * 1.99, fade)
+          b.add(
+            x,
+            lift + ocean,
+            z,
+            air * 0.894,
+            air * e.vx * 0.142,
+            air * Math.PI * 1.99,
+            fade * coreScale(k),
+          )
         } else {
           const waterline = SHIPS[k]
           const { level, pitch, roll } = field.support(x, z, ocean, waterline.width, waterline.length, e)

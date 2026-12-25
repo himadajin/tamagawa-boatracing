@@ -8,6 +8,7 @@ import { buildDriver, rivalDriver, SUITS, raceNumber } from './driver'
 import { controls } from './controls'
 import type { GearId } from '../game/gear'
 import { fittings } from './fittings'
+import { saddleTanks } from './tanks'
 import { engine, clampBracket, rivalDrive } from './engine'
 export { SUITS }
 
@@ -432,6 +433,7 @@ export function buildPlayer(levels: Levels, gear: GearId | null = null, lane = 0
   const { head, rider } = buildDriver(root, lane)
   const pose = controls(root, rider, SUITS[lane])
   pose(0, 0)
+  saddleTanks(root, tier(levels.tank))
   if (gear) fittings[gear](root)
   applyDecals(root)
   return { root, rider, head, prop, leg, pose }

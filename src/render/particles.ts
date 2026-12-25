@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { clamp } from '../game/math'
+import { SHIPS, type Obstacle } from '../game/course'
 import type { Burst, Race } from '../game/race'
 
 const capacity = 1536
@@ -99,9 +100,9 @@ export class Spray {
   resize(height: number) {
     this.scale.value = height * 0.5
   }
-  burst(effect: Burst, x: number, z: number, y: number, count: number, dry = false) {
+  burst(effect: Burst, x: number, z: number, y: number, count: number, dry = false, source?: Obstacle) {
     const rand = Math.random
-    if (effect === 'blast') this.ignite(x, z, y, Math.sqrt(count / 19))
+    if (effect === 'blast') this.ignite(x, z, y, Math.sqrt(count / 19), source && SHIPS[source])
     if (dry) return this.shatter(x, z, y, effect === 'foam' || effect === 'wave' ? count * 0.6 : count * 3)
     const force = effect === 'explosion' || effect === 'blast' ? 1.8 : effect === 'impact' ? 1.23 : 0.81
     const amount = Math.min(capacity / 2, count * 5)
@@ -146,27 +147,27 @@ export class Spray {
       p.life = 0.25 + rand() ** 2 * 0.9
     }
   }
-  /** A short fireball inside a column of dark smoke. */
-  private ignite(x: number, z: number, y: number, scale: number) {
+  /** A short fireball inside a column of dark smoke, spread over the length of the ship. */
+  private ignite(x: number, z: number, y: number, scale: number, ship = { width: 0.7, length: 0.7 }) {
     const rand = Math.random
-    const smoke = 24,
-      fire = 26
+    const smoke = 34,
+      fire = 52
     for (let i = 0; i < smoke + fire; i++) {
       const p = this.particles[this.index++ % capacity]
       const a = rand() * Math.PI * 2,
         burning = i >= smoke
       const v = (burning ? 1 + rand() * 4.2 : 0.6 + rand() * 2.4) * scale
-      p.x = x + Math.cos(a) * rand() * 0.7 * scale
-      p.z = -z + Math.sin(a) * rand() * 0.7 * scale
+      p.x = x + Math.cos(a) * rand() * ship.width
+      p.z = -z + Math.sin(a) * rand() * ship.length * 0.8
       p.y = y + rand() * 0.8 * scale
       p.vx = Math.cos(a) * v
       p.vz = Math.sin(a) * v
       p.vy = (burning ? 1.5 + rand() * 4.6 : 2.6 + rand() * 3.4) * scale
       p.kind = burning ? 2 : 4
       p.rot = a
-      p.size = (burning ? 0.24 + rand() * 0.36 : 0.45 + rand() * 0.5) * scale
+      p.size = (burning ? 0.4 + rand() * 0.7 : 0.6 + rand() * 0.8) * scale
       p.age = 0
-      p.life = burning ? 0.24 + rand() * 0.36 : 0.8 + rand() * 0.7
+      p.life = burning ? 0.3 + rand() * 0.42 : 0.8 + rand() * 0.7
     }
   }
   update(dt: number, r: Race, light: T.Color, intensity: number) {

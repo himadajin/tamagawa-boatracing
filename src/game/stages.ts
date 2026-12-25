@@ -276,3 +276,7 @@ export function current(stage: StageId, t: number) {
   if (stage === 'pacific' || stage === 'ancient') return 1.4 * Math.sin(t * 2)
   return 0
 }
+
+const beyond: StageId[] = ['galaxy', 'saturn', 'hole', 'edge']
+/** The water ends with the river of lava. From there the boat flies. */
+export const isSpace = (id: StageId) => beyond.includes(id)

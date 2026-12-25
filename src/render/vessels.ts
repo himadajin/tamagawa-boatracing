@@ -7,6 +7,7 @@ import type { Obstacle } from '../game/course'
 import { asteroid } from './asteroids'
 
 import { fishing } from './fishing'
+import { probe } from './probe'
 import { adriftContainer, fuelBarge, markerBuoy, workSkiff } from './flotsam'
 import { cargo, houseboat, gondola, treasure } from './marine'
 
@@ -23,6 +24,9 @@ export function vessel(kind: Obstacle, lane: number, style = 0): T.BufferGeometr
       break
     case 'treasure':
       treasure(m)
+      break
+    case 'probe':
+      probe(m)
       break
     case 'lantern':
       return houseboat(style)

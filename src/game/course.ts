@@ -1,6 +1,6 @@
 import { clamp, randomStream } from './math'
 import { RAIL, FALLS } from './landmarks'
-import { locate, ordinal, WAVE_TILES, type StageId } from './stages'
+import { isSpace, locate, ordinal, WAVE_TILES, type StageId } from './stages'
 
 interface Hull {
   /** Half beam and half waterline length in metres. */
@@ -29,6 +29,7 @@ export const SHIPS = hulls({
   container: { width: 1.22, length: 3.03, height: 1.4, armor: 2.4, bounty: 2.6, fuel: 3.6, speed: 0 },
   fishing: { width: 1.28, length: 3.46, height: 1.49, armor: 2.6, bounty: 3.4, fuel: 4.6, speed: 3.6 },
   treasure: { width: 1.415, length: 3.625, height: 1.49, armor: 2, bounty: 14, fuel: 7, speed: 3 },
+  probe: { width: 1.62, length: 1.4, height: 1.9, armor: 2, bounty: 14, fuel: 7, speed: 3 },
   lantern: { width: 1.43, length: 5.985, height: 1.49, armor: 3.4, bounty: 4.5, fuel: 5, speed: 2.6 },
   iceberg: { width: 2.01, length: 1.94, height: 1.49, armor: 4.5, bounty: 6, fuel: 5, speed: 0 },
   meteor: { width: 1.54, length: 1.63, height: 1.49, armor: 5, bounty: 7, fuel: 5, speed: 0 },
@@ -61,9 +62,9 @@ export const GATE_OFFSET = 2.18
 export type Item = 'boost' | 'ramp'
 export type Kind = Obstacle | Item
 export const isObstacle = (k: Kind): k is Obstacle => k in SHIPS
-export const isGold = (k: Kind) => k === 'gold' || k === 'treasure' || k === 'bullion'
+export const isGold = (k: Kind) => k === 'gold' || k === 'treasure' || k === 'probe' || k === 'bullion'
 export const isTanker = (k: Kind) => k === 'tanker' || k === 'bullion'
-const adrift: Kind[] = ['pier', 'buoy', 'log', 'container', 'iceberg', 'meteor']
+const adrift: Kind[] = ['pier', 'buoy', 'log', 'container', 'iceberg', 'meteor', 'probe']
 export const isBoat = (k: Kind) => isObstacle(k) && !adrift.includes(k)
 /** Too heavy to be shoved aside. The player is deflected around it. */
 export const isMajor = (k: Kind) => isTanker(k) || k === 'pier' || k === 'iceberg' || k === 'barge'
@@ -166,6 +167,15 @@ const traffic: Record<StageId, Traffic> = {
   saturn: { craft: { racer: 2, meteor: 6 }, large: ['tanker'] },
   hole: { craft: { racer: 2, meteor: 6 }, large: ['tanker'] },
   edge: { craft: { racer: 2, meteor: 5 }, large: ['tanker'] },
+}
+/** A rare find worth a fortune. Nothing made of wood survives lava or space. */
+const relic = (stage: StageId): Obstacle =>
+  stage === 'pool' || stage === 'lava' ? 'gold' : isSpace(stage) ? 'probe' : 'treasure'
+const relicName: Partial<Record<Obstacle, string>> = {
+  gold: '黄金艇が出現！',
+  treasure: '宝船が出現！',
+  probe: '黄金の探査機を発見！',
+  bullion: '黄金タンカー出現！',
 }
 const opening: Pattern[] = ['loose', 'file', 'loose', 'row']
 
@@ -322,11 +332,9 @@ export class Course {
         const r = rnd()
         const at = (rnd() - 0.5) * open
         if (r < 0.7 || id === 'pool') {
-          const kind =
-            id === 'bay' || id === 'suez' ? 'bullion' : r < 0.35 && id !== 'pool' ? 'treasure' : 'gold'
+          const kind = id === 'bay' || id === 'suez' ? 'bullion' : r < 0.35 ? relic(id) : 'gold'
           this.place(kind, at, z + 48, width)
-          this.special =
-            kind === 'gold' ? '黄金艇が出現！' : kind === 'treasure' ? '宝船が出現！' : '黄金タンカー出現！'
+          this.special = relicName[kind]!
         } else {
           // Stagger teams between rows, so adjacent riders in the same
           // column do not all wear the same bib.

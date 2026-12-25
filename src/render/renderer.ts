@@ -14,6 +14,7 @@ import { Stardust } from './stardust'
 import { Spindrift } from './spindrift'
 import { disposeModel } from './geometry'
 import { Traffic } from './objects'
+import { Wreckage } from './wreckage'
 import { Spray } from './particles'
 import { Scenery } from './scenery'
 
@@ -54,6 +55,7 @@ export class GameRenderer {
   })
   private traffic = new Traffic((mesh) => this.shaders.push(mesh))
   private effects = new Spray()
+  private wreckage = new Wreckage()
   private spray = new Spindrift()
   private rocks = new AsteroidField()
   private jets = new Exhaust()
@@ -103,6 +105,7 @@ export class GameRenderer {
       )
     this.prepareHero()
     this.scene.add(this.course.root, this.traffic.root, this.effects.root, this.spray.points)
+    this.scene.add(this.wreckage.root)
     this.scene.add(this.rocks.root, this.jets.mesh, this.dust.root)
     this.shaders.push(this.rocks.meshes[0], this.jets.mesh, ...this.dust.meshes)
     this.view.camera.layers.enable(1)
@@ -193,6 +196,7 @@ export class GameRenderer {
       this.view.reset()
       this.roll = this.pitch = this.brace = 0
       this.effects.reset()
+      this.wreckage.reset()
       this.lastRun = run
       if (!run) {
         const scaled = this.budget.scale < 1
@@ -202,7 +206,7 @@ export class GameRenderer {
       this.garageYaw = 0
     }
 
-    this.traffic.root.visible = this.effects.root.visible = !!run
+    this.traffic.root.visible = this.effects.root.visible = this.wreckage.root.visible = !!run
     if (!run) {
       // During the opening animation there is budget between 30 Hz title frames.
       this.course.prepareStart()
@@ -266,6 +270,8 @@ export class GameRenderer {
       if (this.resultView) this.view.finish(this.resultView.width, this.resultView.height)
       this.traffic.update(run, this.low, sea, this.view.camera, this.renderer.domElement.height, reduced)
       for (const e of run.events) {
+        if (e.type === 'burst' && e.source && e.effect !== 'foam')
+          this.wreckage.burst(e.source, e.x, e.z, run.boat.speed, this.low, e.id)
         if (e.type === 'burst')
           this.effects.burst(
             e.effect,
@@ -274,9 +280,11 @@ export class GameRenderer {
             e.y,
             this.low ? Math.ceil(e.count * 0.65) : e.count,
             sea.afloat(e.z) < 0.5,
+            e.source,
           )
       }
 
+      this.wreckage.update(dt, run, sea)
       this.effects.update(dt, run, this.world.sunlight, this.world.intensity)
     }
     this.hero.pose(run?.boat.steer ?? 0, run?.boat.throttle ?? 0)
