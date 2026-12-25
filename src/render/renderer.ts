@@ -5,6 +5,7 @@ import type { Race } from '../game/race'
 import { approach, clamp } from '../game/math'
 import { crestDistance, locate, swellHeight } from '../game/stages'
 import { coarseView, PLAYER, PROXY } from './visibility'
+import type { GearId } from '../game/gear'
 import { buildPlayer, rivalGeometry } from './boat'
 import { ChaseCam, type Detail, views } from './camera'
 import { AsteroidField } from './asteroids'
@@ -75,6 +76,7 @@ export class GameRenderer {
   constructor(
     canvas: HTMLCanvasElement,
     levels: Levels,
+    gear: GearId | null,
     public settings: Settings,
   ) {
     this.renderer = new T.WebGLRenderer({
@@ -93,9 +95,12 @@ export class GameRenderer {
     this.world = new WaterWorld(this.scene, this.renderer, settings.quality === 'high')
     this.ready = Promise.all([this.world.ready, this.course.ready])
 
-    this.hero = buildPlayer(levels)
+    this.hero = buildPlayer(levels, gear)
     if (settings.quality !== 'low')
-      this.traffic.prepareFleet(Object.values(levels).every((level) => level < 10) ? this.hero : undefined)
+      this.traffic.prepareFleet(
+        // Rivals carry no extra equipment.
+        !gear && Object.values(levels).every((level) => level < 10) ? this.hero : undefined,
+      )
     this.prepareHero()
     this.scene.add(this.course.root, this.traffic.root, this.effects.root, this.spray.points)
     this.scene.add(this.rocks.root, this.jets.mesh, this.dust.root)
@@ -141,10 +146,10 @@ export class GameRenderer {
     this.hero.root.add(this.imprint)
     this.scene.add(this.hero.root)
   }
-  rebuild(levels: Levels) {
+  rebuild(levels: Levels, gear: GearId | null) {
     this.imprint.removeFromParent()
     disposeModel(this.hero.root)
-    this.hero = buildPlayer(levels)
+    this.hero = buildPlayer(levels, gear)
     this.prepareHero()
   }
   focus(detail: Detail | null) {

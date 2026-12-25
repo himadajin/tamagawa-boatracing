@@ -698,6 +698,7 @@
   font-size: 16px;
 }
 .earned-title span {
+  flex: none;
   color: var(--muted);
   font-size: 12px;
 }
@@ -1090,4 +1091,113 @@
   margin: 0;
   font-size: 16px;
   font-weight: 600;
+}
+
+/* Extra equipment. The chip sits above the workshop, the list replaces its contents. */
+.gear-chip {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--safe-top) + 46px);
+  left: var(--safe-left);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 44px;
+  padding: 0 10px 0 12px;
+  font-size: 13px;
+  pointer-events: auto;
+  background: #0b1015cc;
+  backdrop-filter: blur(8px);
+}
+.gear-chip .ico:first-child {
+  color: var(--amber);
+  font-size: 18px;
+}
+.gear-chip .ico:last-child {
+  font-size: 13px;
+  color: var(--muted);
+}
+.gear-chip span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.gear-chip b {
+  font-weight: 600;
+}
+.gear-note {
+  margin: 0;
+  padding: 11px 0 9px;
+  font-size: 12px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+.gear-list {
+  flex: auto;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: repeat(4, minmax(54px, 1fr));
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+}
+.gear-row {
+  display: flex;
+  align-items: center;
+  gap: clamp(9px, 2.9vmin, 20px);
+  padding: 0 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.gear-row[aria-pressed='true'] {
+  background: #20292f;
+  box-shadow: inset 3px 0 var(--amber);
+}
+.gear-row[aria-pressed='true'] .part-icon {
+  color: var(--amber);
+}
+.gear-row:disabled {
+  opacity: 0.55;
+}
+.gear-info {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  line-height: 1.35;
+}
+.gear-info b {
+  font-size: clamp(13px, 3.6vmin, 16px);
+}
+.gear-info span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.gear-effect {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+}
+.gear-effect small {
+  font-size: 10px;
+  color: var(--muted);
+}
+.gear-effect b {
+  font: 600 21px/1 var(--num);
+  color: var(--ice);
+}
+@media (min-aspect-ratio: 117/100) {
+  .gear-chip {
+    top: var(--safe-top);
+    left: calc(var(--shop-width) + 18px);
+  }
+}
+@media (max-height: 615px) and (max-aspect-ratio: 11699/10000) {
+  .gear-chip {
+    top: auto;
+    bottom: calc(var(--shop-height) + 4px);
+    height: 36px;
+    font-size: 12px;
+  }
 }

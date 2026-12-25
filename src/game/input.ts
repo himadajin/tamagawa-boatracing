@@ -3,6 +3,8 @@ import { clamp, smooth } from './math'
 const gasKeys = ['ArrowUp', 'KeyW', 'Space']
 const steerKeys = ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']
 
+/** Screens that show the moored boat and let the player turn it. */
+export const DOCKED = ['garage', 'gear', 'inspect']
 export class Input {
   private pointer = -1
   private anchor = 0
@@ -41,7 +43,7 @@ export class Input {
     // Touch activation can be granted at release rather than at contact.
     window.addEventListener('pointerup', unlock, { capture: true })
     canvas.addEventListener('pointerdown', (e) => {
-      if (this.pointer !== -1 || e.button !== 0 || !['race', 'garage', 'inspect'].includes(mode())) return
+      if (this.pointer !== -1 || e.button !== 0 || !['race', ...DOCKED].includes(mode())) return
       this.pointer = e.pointerId
       this.prev = this.anchor = e.clientX
       this.touch = 0
@@ -54,7 +56,7 @@ export class Input {
         const delta = e.clientX - this.anchor
         this.touch = clamp(delta / range, -1, 1)
         if (Math.abs(delta) > range) this.anchor = e.clientX - this.touch * range
-      } else if (mode() === 'garage' || mode() === 'inspect') rotate(e.clientX - this.prev)
+      } else if (DOCKED.includes(mode())) rotate(e.clientX - this.prev)
       this.prev = e.clientX
     })
     const release = (e: PointerEvent) => {
@@ -74,7 +76,7 @@ export class Input {
         pause()
         return
       }
-      if ((mode() === 'garage' || mode() === 'inspect') && ['ArrowLeft', 'ArrowRight'].includes(e.code)) {
+      if (DOCKED.includes(mode()) && ['ArrowLeft', 'ArrowRight'].includes(e.code)) {
         e.preventDefault()
         rotate(e.code === 'ArrowLeft' ? -26 : 26)
         return

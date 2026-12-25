@@ -6,6 +6,8 @@ import { Model, PI, TAU, panel, sign, surface, type Vec } from './geometry'
 import { finishModel, applyDecals } from './materials'
 import { buildDriver, rivalDriver, SUITS, raceNumber } from './driver'
 import { controls } from './controls'
+import type { GearId } from '../game/gear'
+import { fittings } from './fittings'
 import { engine, clampBracket, rivalDrive } from './engine'
 export { SUITS }
 
@@ -358,7 +360,7 @@ function reinforcement(parent: T.Group, body: Model, rail: Model, hull: number, 
   if (hull) finishModel(m, parent, 'carbon')
 }
 
-export function buildPlayer(levels: Levels, lane = 0) {
+export function buildPlayer(levels: Levels, gear: GearId | null = null, lane = 0) {
   const root = new T.Group(),
     body = new Model(),
     rail = new Model(),
@@ -430,6 +432,7 @@ export function buildPlayer(levels: Levels, lane = 0) {
   const { head, rider } = buildDriver(root, lane)
   const pose = controls(root, rider, SUITS[lane])
   pose(0, 0)
+  if (gear) fittings[gear](root)
   applyDecals(root)
   return { root, rider, head, prop, leg, pose }
 }

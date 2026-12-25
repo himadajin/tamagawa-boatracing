@@ -13,6 +13,8 @@ import {
   type Batch,
 } from '../game/economy'
 import { breakable } from '../game/collision'
+import { factor, GEAR, GEAR_IDS, unlocked, type GearId } from '../game/gear'
+import { STAGES } from '../game/stages'
 import type { Save } from '../game/save'
 import { icon } from './icons'
 import { fit, walletAmount } from './figures'
@@ -59,10 +61,38 @@ const might = (save: Save) => `<dl class="might">
 const partList = (save: Save, batch: Batch) =>
   PARTS.map((p) => partRow(p, save, batch)).join('') + might(save)
 
+function gearChip(save: Save) {
+  const { gear, bestArea } = save
+  const any = GEAR_IDS.some((id) => unlocked(id, bestArea))
+  const text = gear ? GEAR[gear].name : any ? 'なし' : '未入手'
+  return `<button class="gear-chip" data-action="gear">${icon(gear ?? 'charm')}<span>装備</span><b>${text}</b>${icon('chevron')}</button>`
+}
+function gearRow(id: GearId, save: Save) {
+  const { name, effect, detail, area } = GEAR[id]
+  const open = unlocked(id, save.bestArea)
+  return `<button class="gear-row" data-action="fit" data-gear="${id}" aria-pressed="${save.gear === id}" ${open ? '' : 'disabled'}>
+    <span class="part-icon">${icon(id)}</span>
+    <span class="gear-info"><b>${name}</b><span>${open ? detail : STAGES[area].name + 'に到達すると手に入る'}</span></span>
+    <span class="gear-effect"><small>${effect}</small><b>×${format(factor(id, save.bestArea), true)}</b></span>
+  </button>`
+}
+export function gearScreen(save: Save) {
+  return `<section class="screen garage gear">
+    <header class="top"><div class="with-title">${control('garage', 'ガレージに戻る', 'back')}<h1>装備</h1></div></header>
+    <div class="garage-drag">${icon('rotate')} ドラッグで艇を回転</div>
+    <div class="workshop">
+      <p class="gear-note">1つだけ付けられます。1周するたびに、倍率が2倍になります。</p>
+      <div class="gear-list">${GEAR_IDS.map((id) => gearRow(id, save)).join('')}</div>
+      <div class="garage-go">${launch()}</div>
+    </div>
+  </section>`
+}
+
 export function garageScreen(save: Save, batch: Batch) {
   return `<section class="screen garage">
     <header class="top"><div class="with-title">${control('home', 'タイトルに戻る', 'back')}<h1>ガレージ</h1></div>${wallet(format(save.cash))}</header>
     <div class="enlarge">${control('inspect', '艇を拡大', 'inspect')}</div>
+    ${gearChip(save)}
     <div class="garage-drag">${icon('rotate')} ドラッグで艇を回転</div>
     <div class="workshop">
       <div class="buy-size"><strong>強化回数</strong><div>${([1, 10, 'max'] as const).map((n) => `<button data-action="batch" data-count="${n}" aria-pressed="${n === batch}">${n === 'max' ? '最大' : '×' + n}</button>`).join('')}</div></div>

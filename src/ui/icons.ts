@@ -25,6 +25,11 @@ const paths = {
     '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 2v8m0 4v8m-10-10h8m4 0h8M5 5l5.5 5.5m3 3L19 19M5 19l5.5-5.5m3-3L19 5"/>',
   hull: '<path d="m2 12 10-4 10 4-4 7H6zm4-2 1-6h10l1 6M12 8v11M2 22q2-2 5 0t5 0q2-2 5 0t5 0"/>',
   tank: '<path d="M4 21V4a1 1 0 0 1 1-1h8v18M2 21h13M4 10h9m0 3c5-2 1 6 5 6s1-8 2-11l-3-4m1 3-1 3 3 1"/>',
+  sponsor: '<path d="M6 22V2m0 1h12v11H6"/><path d="M9.5 8.5h5M12 6v5"/>',
+  horn: '<path d="M2 10v4h4l12 6V4L6 10zM21 9q2 3 0 6M7 14l1 6h3l-1-4.5"/>',
+  ram: '<path d="M12 2 3 17l4 3 5-9 5 9 4-3zM12 11v11"/>',
+  turbo:
+    '<circle cx="11" cy="13" r="8"/><circle cx="11" cy="13" r="2"/><path d="M11 5h11v4h-4M11 11q1-4 4-4m-2 7q4 1 4 4m-7-3q-3 3-6 1m5-4q-4-1-4-4"/>',
   charm: '<path d="m12 2 3.1 6.3 7 1-5.1 5 1.2 7L12 18 5.8 21.3 7 14.2l-5.1-5 7-1z"/>',
   shield: '<path d="m12 2 8 3v6q0 6-8 11-8-5-8-11V5zM12 7v8M8 11h8"/>',
   up: '<path d="M12 21V4m-7 7 7-7 7 7"/>',

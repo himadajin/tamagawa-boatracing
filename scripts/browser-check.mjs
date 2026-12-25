@@ -224,7 +224,12 @@ try {
   await importFile('{"version":77}')
   await page.locator('.toast').waitFor()
   assert.equal((await saved()).cash, '0')
-  const mock = { ...exported, cash: '1e31', levels: { motor: 45, hull: 55, rudder: 62, tank: 50 } }
+  const mock = {
+    ...exported,
+    cash: '1e31',
+    bestArea: 12,
+    levels: { motor: 45, hull: 55, rudder: 62, tank: 50 },
+  }
   await importFile(JSON.stringify(mock))
   await button('上書きする').tap()
   await button('ガレージ').tap()
@@ -259,6 +264,16 @@ try {
   assert.equal(await button('×10').getAttribute('aria-pressed'), 'true')
   assert.deepEqual(await saved(), fitted, 'Inspection changed the player inventory')
 
+  // Equipment: only one piece at a time, and it survives a reload with the save.
+  await page.locator('[data-action="gear"]').tap()
+  assert.equal(await page.locator('[data-gear]:not(:disabled)').count(), 3)
+  assert.equal(await page.locator('[data-gear="turbo"]').isDisabled(), true)
+  await page.locator('[data-gear="horn"]').tap()
+  await page.locator('[data-gear="ram"]').tap()
+  assert.equal((await saved()).gear, 'ram')
+  assert.equal(await page.locator('[data-gear][aria-pressed="true"]').count(), 1)
+  await shot('gear')
+  await page.keyboard.press('Escape')
   await page.locator('[data-buy="motor"]').tap()
   assert.equal((await saved()).levels.motor, 55)
   await button('最大').tap()

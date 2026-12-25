@@ -1,6 +1,7 @@
 import { initialLevels, PARTS, type Levels } from './balance'
 import { D } from './economy'
 import type { Result } from './race'
+import { GEAR_IDS, isGear, unlocked, type GearId } from './gear'
 import { STAGES } from './stages'
 import { clamp } from './math'
 
@@ -22,6 +23,7 @@ export interface Save {
   version: 1
   cash: string
   levels: Levels
+  gear: GearId | null
   runs: number
   bestArea: number
   bestSpeed: string
@@ -40,6 +42,7 @@ export function freshSave(): Save {
     version: VERSION,
     cash: '0',
     levels: initialLevels(),
+    gear: null,
     runs: 0,
     bestArea: 0,
     bestSpeed: '0',
@@ -81,6 +84,10 @@ export function titles(save: Pick<Save, 'bestArea'>) {
   return honors.map((h) => ({ ...h, unlocked: save.bestArea >= h.area })).reverse()
 }
 
+/** Equipment that a run to this waterway makes available for the first time. */
+export const discoveries = (save: Pick<Save, 'bestArea'>, area: number) =>
+  GEAR_IDS.filter((id) => unlocked(id, area) && !unlocked(id, save.bestArea))
+
 export function settle(save: Save, result: Result): Save {
   const speed = D.max(save.bestSpeed, result.speed)
   const bestArea = Math.max(save.bestArea, result.area)
@@ -92,6 +99,10 @@ export function settle(save: Save, result: Result): Save {
     totalFlips: save.totalFlips + result.flips,
     runs: save.runs + 1,
     bestArea,
+    // The first piece is fitted at once. Later ones are the player's choice.
+    gear: GEAR_IDS.some((id) => unlocked(id, save.bestArea))
+      ? save.gear
+      : (discoveries(save, bestArea)[0] ?? null),
     bestSpeed: speed.toString(),
     bestDistance: D.max(save.bestDistance, result.distance).toString(),
     bestCash: D.max(save.bestCash, result.cash).toString(),
@@ -135,6 +146,10 @@ export function parseSave(text: string): Save {
   for (const key of ['runs', 'totalFlips', 'bestChain', 'bestArea', 'laps'] as const)
     s[key] = numeric(raw[key])
   s.title = honor(s.bestArea)
+  // Equipment came later still. Whatever is not available yet stays in the shed.
+  // A save from before that gets the first piece, just like a new player.
+  const gear = raw.gear === undefined ? GEAR_IDS[0] : raw.gear
+  s.gear = isGear(gear) && unlocked(gear, s.bestArea) ? gear : null
   const opts = raw.settings
   if (opts && typeof opts === 'object') {
     for (const key of ['muteMusic', 'muteEffects', 'reduced', 'commentary'] as const) {

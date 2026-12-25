@@ -34,7 +34,13 @@ export function nextTarget(save: Save, tanker: boolean, r: Result) {
   if (save.bestArea < STAGES.length) return '宇宙の果ての、さらに先へ。'
   return '次は' + (Math.floor(save.bestArea / STAGES.length) + 2) + '周目の多摩川へ'
 }
-export function resultScreen(r: Result, best: Records, target: string, earnedTitle: string | null) {
+export function resultScreen(
+  r: Result,
+  best: Records,
+  target: string,
+  earnedTitle: string | null,
+  found: string[],
+) {
   const tenths = Math.floor(r.seconds * 10)
   const two = (n: number) => String(n).padStart(2, '0')
   const elapsed =
@@ -47,6 +53,7 @@ export function resultScreen(r: Result, best: Records, target: string, earnedTit
       <div>獲得賞金 ${best.cash ? '<span class="record">自己ベスト</span>' : ''}</div>
       <div class="jackpot">${coin}<strong data-roll="cash">0</strong></div>
       ${earnedTitle ? `<div class="earned-title">${icon('stripes')}<span>新しい称号</span><b>${earnedTitle}</b></div>` : ''}
+      ${found.length ? `<div class="earned-title">${icon('charm')}<span>新しい装備</span><b>${found.join('、')}</b></div>` : ''}
     </div>
     <dl>
       ${row('最高速度', '0 km/h', best.speed, 'speed')}

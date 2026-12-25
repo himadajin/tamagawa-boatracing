@@ -1,5 +1,6 @@
 import { initialLevels, PARTS, RACE, THROTTLE, type Levels } from '../src/game/balance'
 import { D, format, price } from '../src/game/economy'
+import type { Fitted } from '../src/game/gear'
 import { STAGES } from '../src/game/stages'
 import { Race } from '../src/game/race'
 import { isObstacle, SHIPS, type Entity } from '../src/game/course'
@@ -77,8 +78,14 @@ export function lift(run: Race, mode: string) {
   return gap > Math.max(0, time - 0.3) * sideways * THROTTLE.open
 }
 
-export function play(levels: Levels, seed: number, mode: string, maxSeconds = 600) {
-  const run = new Race(levels, seed)
+export function play(
+  levels: Levels,
+  seed: number,
+  mode: string,
+  maxSeconds = 600,
+  gear: Fitted | null = null,
+) {
+  const run = new Race(levels, seed, 0, gear)
   let steering = 0,
     gas = true,
     lifted = 0,

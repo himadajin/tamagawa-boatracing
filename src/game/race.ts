@@ -1,3 +1,4 @@
+import { charging, overall, reward, type Fitted } from './gear'
 import { COLLISION, ECONOMY, FUEL, RACE, SLIP, SURGE, type Levels } from './balance'
 import { Boat } from './boat'
 import {
@@ -95,6 +96,7 @@ export class Race {
     seed = 42,
     /** Only used to inspect a later waterway directly. */
     start = 0,
+    readonly gear: Fitted | null = null,
   ) {
     this.stats = capabilities(levels)
     this.pace = this.stats.cruise
@@ -169,7 +171,7 @@ export class Race {
   }
 
   private earn(base: number, label: string, important = false) {
-    const amount = this.stageIncome.mul(base).round()
+    const amount = this.stageIncome.mul(base).mul(overall(this.gear)).round()
     this.cash = this.cash.add(amount)
     this.events.push({ type: 'earn', amount, label, important })
   }
@@ -259,7 +261,7 @@ export class Race {
                 : '粉砕'
     const links = Math.min(loot.maxChain, chain) - 1
     if (links > 0) this.build(SURGE.link)
-    const prize = b.surge ? SURGE.prize : 1
+    const prize = (b.surge ? SURGE.prize : 1) * reward(this.gear, kind, chain, b.surge > 0)
     this.earn(
       loot.smash * data.bounty * (1 + links * loot.chain) * prize,
       label,
@@ -319,7 +321,7 @@ export class Race {
     if (this.boat.surge) return
     this.quiet = 0
     if (this.ready) return
-    this.charge = Math.min(1, this.charge + amount)
+    this.charge = Math.min(1, this.charge + amount * charging(this.gear))
     if (!this.ready) return
     this.message('大まくり準備完了', '赤く光る船に突っ込めば発動します。', 4)
     this.cue('purchase')
