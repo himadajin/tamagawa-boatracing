@@ -257,7 +257,9 @@ export class Scenery {
     })
   }
   update(flow: number, p: Place, elapsed: number, low: boolean, delta: number, transit: T.Vector4) {
-    const deadline = performance.now() + 3.1
+    // Limit speculative work only. A visible tile or a landmark at its
+    // reveal distance still completes synchronously, even on a direct jump.
+    const deadline = performance.now() + 1.8
     foliageTime.value = elapsed
     const horizon = flow - p.offset + p.stage.length + incomingReach(p)
     const lap = flow % LAP_LENGTH

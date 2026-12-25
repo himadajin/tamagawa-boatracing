@@ -15,7 +15,7 @@ const sand = 0xc1a275,
   edge = 0x7c776c,
   steel = 0x686864
 const sides = [-1, 1]
-export function canalBanks(root: Group, n: number) {
+export function* canalBanks(root: Group, n: number) {
   const r = randomStream(8761 + n * 911)
   const bank = new Model(),
     terrain = new Model(),
@@ -49,6 +49,7 @@ export function canalBanks(root: Group, n: number) {
         p,
       ]
     })
+    yield
     pole(bank, x + s * 18, 2.14, 0, -60, 8.91)
     if (n % 2 === 0) {
       bank.cylinder(steel, [x + s * 4.92, 2.69, 0], 0.407, 0.427, 1.166, undefined, 8)
@@ -57,6 +58,7 @@ export function canalBanks(root: Group, n: number) {
     if (s < 0 && n > 0) {
       const spread = n === 3 || n === 8 ? 3 : 7
       for (let i = 0; i < spread; i++) {
+        if (i % 2 === 1) yield
         const at = -28 + 57 * r()
         const inland = 39 + r() * 68
         palm(palms, r, x - inland, 2.13, at, 6.76 + 10.24 * r())
@@ -118,6 +120,7 @@ export function canalBanks(root: Group, n: number) {
       bank.cylinder(paint, [dx, 1.546, 0], 0.236, 0.413, 2.06)
       bank.cylinder(paint, [dx, 2.771, 0], s > 0 ? 0.08 : 0.542, 0.56, 0.73, undefined, 10)
     }
+    yield
   }
   mineral(terrain, root)
   masonry(bank, root)

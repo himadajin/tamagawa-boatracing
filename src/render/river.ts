@@ -152,7 +152,7 @@ function ground(d: number, w: number) {
     Math.min(4.1, Math.max(0, w - 24) * 0.316)
   )
 }
-export function riverTile(root: Group, n: number) {
+export function* riverTile(root: Group, n: number) {
   const r = randomStream(964 + n * 977),
     rocks = new Model(),
     m = new Model(),
@@ -168,6 +168,7 @@ export function riverTile(root: Group, n: number) {
         return [margin(d, s) + s * a, ground(d, a), start - d]
       })
     }
+    yield
     for (let i = 0; i < 127; i++) {
       const d = start - 30 + r() * 60,
         a = r() * 4 + 0.27
@@ -199,6 +200,7 @@ export function riverTile(root: Group, n: number) {
         )
       }
     }
+    yield
     const row = (a: number, d: number) => margin(d, s) + s * a
     for (let j = 0; j < 10; j++) {
       const d = start + r() * 60 - 30,
@@ -212,6 +214,7 @@ export function riverTile(root: Group, n: number) {
     }
     if (n !== 4 && r() > 0.45) apartment(m, row(71, start), 5.5, 3, r, s, 4 + Math.floor(r() * 6))
     if (n !== 4) for (const z of [-15, 15]) pole(m, row(47, start - z), 5.45, z, 30, 9.73)
+    yield
   }
   mineral(rocks, root)
   masonry(m, root)

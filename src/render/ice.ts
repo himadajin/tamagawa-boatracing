@@ -239,7 +239,7 @@ function pancake(m: Model, r: Rand, x: number, z: number, scale: number) {
     m.quad(0xe1edeb, p, q, [x + 0.07, thickness + 0.028, z], [x, thickness + 0.03, z])
   }
 }
-export function packIce(root: T.Group, n: number) {
+export function* packIce(root: T.Group, n: number) {
   const r = randomStream(653 + n * 51),
     m = new Model()
   for (const side of [-1, 1]) {
@@ -259,6 +259,7 @@ export function packIce(root: T.Group, n: number) {
     }
     if ((side === -1 && n % 3 === 2) || (side === 1 && n % 4 === 2))
       berg(m, r, [side * (36.84 + r() * 5), 0, 0], [10.622, r() * 10 + 6.46, 15.1], false)
+    yield
   }
   glaze(m, root)
 }

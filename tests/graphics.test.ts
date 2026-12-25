@@ -192,6 +192,51 @@ test('浮遊中の艇を除いてV字航跡が自艇の水位にも干渉する'
   close(sea.height(x, 0, true), sea.height(x, 0))
 })
 
+test('直方体の高速生成でも汎用変換と頂点、法線、色、面の順序が一致する', () => {
+  const model = new Model()
+  const reference = new Model()
+  const cube = new BoxGeometry()
+  for (let i = 0; i < 100; i++) {
+    const p: Vec = [i - 21.7, 0.32, -i * 3.2]
+    const size: Vec = [0.016 + i, 3.46, 0.27]
+    const color = i % 2 ? 0x7b4962 : 0x5f6778
+    model.box(color, p, size)
+    reference.add(cube, color, p, size)
+  }
+  for (const size of [
+    [0, 1, 2],
+    [-1, 2, 3],
+  ] as Vec[]) {
+    model.box(0xffffff, [0, 0, 0], size)
+    reference.add(cube, 0xffffff, [0, 0, 0], size)
+  }
+  const a = model.geometry(),
+    b = reference.geometry()
+  for (const key of ['position', 'normal', 'color'])
+    assert.deepEqual(a.attributes[key].array, b.attributes[key].array)
+  assert.deepEqual(a.index!.array, b.index!.array)
+  assert.equal(model.vertexCount, 102 * 24)
+})
+
+test('組み立て中の配列を拡張しても出力は独立し、65535番の頂点から32ビット索引を使う', () => {
+  const model = new Model()
+  const append = () => model.quad(0x112233, [0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0])
+  assert.equal(model.mesh(new Group()), undefined)
+  for (let i = 0; i < 16383; i++) append()
+  const first = model.geometry()
+  assert(first.index!.array instanceof Uint16Array)
+  first.attributes.position.setX(0, 42)
+  first.index!.setX(0, 42)
+  append()
+  const next = model.geometry()
+  assert.equal(first.attributes.position.count, 65532)
+  assert.equal(next.attributes.position.count, 65536)
+  assert.equal(next.attributes.position.getX(0), 0)
+  assert.equal(next.index!.getX(0), 0)
+  assert(next.index!.array instanceof Uint32Array)
+  assert.deepEqual([...next.index!.array.slice(-6)], [65532, 65533, 65534, 65533, 65535, 65534])
+})
+
 test('窓のアーチが三角形に閉じても環境光の法線は有限で向きが正しい', () => {
   const g = new Model()
   g.quad(0xffffff, [0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 0, 0])
