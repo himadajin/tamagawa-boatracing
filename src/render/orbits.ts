@@ -15,7 +15,7 @@ export const SATURN = {
   outer: 136_775,
   fringes: 140_180,
 }
-export const MOON = { radius: 1737.4, orbit: 384_400 }
+const MOON = { radius: 1737.4, orbit: 384_400 }
 export const M31 = { distance: 2_500_000, diameter: 260_000, inclination: 77 } // light-years
 export const angularRadius = (radius: number, distance: number) => Math.asin(radius / distance)
 

@@ -115,7 +115,7 @@ export function spoolUp(level: number) {
   const { spoolUp, quickest, gain } = UPGRADES.motor
   return quickest + (spoolUp - quickest) / (1 + gain * (level - 1))
 }
-export function handling(level: number) {
+function handling(level: number) {
   const stats = UPGRADES.rudder
   return 1 + Math.log1p((level - 1) * stats.base) * stats.gain + tier(level) * stats.perEvolution
 }
@@ -127,7 +127,7 @@ export function capacity(level: number) {
   const { gain, rate } = UPGRADES.tank
   return FUEL.tank * (1 + gain * Math.log1p((level - 1) * rate))
 }
-export function performanceText(part: Part, l: number) {
+function performanceText(part: Part, l: number) {
   switch (part) {
     case 'motor':
       return format(topSpeed(l), true)

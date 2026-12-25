@@ -50,7 +50,7 @@ snow.onBeforeCompile = (s) => {
       )
 }
 const topography = new ImprovedNoise()
-export function crag(x: number, z: number, seed: number) {
+function crag(x: number, z: number, seed: number) {
   let f = 0.00316
   const bend = topography.noise(x * f, z * f, seed)
   let amp = 0.42,

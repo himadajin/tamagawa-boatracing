@@ -5,9 +5,9 @@ import { GEAR_IDS, isGear, unlocked, type GearId } from './gear'
 import { STAGES } from './stages'
 import { clamp } from './math'
 
-// The redesign is still a prototype. Keep existing saves intact under their own key.
-export const SAVE_KEY = 'tamagawa.boatracing.prototype'
-export const VERSION = 1
+const SAVE_KEY = 'tamagawa.boatracing'
+/** Raise this whenever the format changes. Saves of any other version are discarded, never converted. */
+export const VERSION = 2
 export type Quality = 'auto' | 'low' | 'medium' | 'high'
 export interface Settings {
   music: number
@@ -20,7 +20,7 @@ export interface Settings {
   sensitivity: number
 }
 export interface Save {
-  version: 1
+  version: typeof VERSION
   cash: string
   levels: Levels
   gear: GearId | null
@@ -66,7 +66,7 @@ export function freshSave(): Save {
     },
   }
 }
-// Highest priority first, preserving the rank shown by existing saves.
+// Highest priority first.
 // The records view and title settlement evaluate precisely the same rules.
 const honors = [
   { name: '多摩川の神', area: STAGES.length },
@@ -138,18 +138,16 @@ export function parseSave(text: string): Save {
   const raw = JSON.parse(text)
   if (raw?.version !== VERSION) throw Error('対応していないセーブ形式です')
   const s = freshSave()
-  // The tank came later than the other parts. Saves without one start with the standard tank.
-  for (const part of PARTS)
-    s.levels[part] = numeric(part === 'tank' ? (raw.levels.tank ?? 1) : raw.levels[part], 1)
+  for (const part of PARTS) s.levels[part] = numeric(raw.levels[part], 1)
   for (const key of ['cash', 'bestCash', 'totalCash'] as const) s[key] = amount(raw[key], true)
   for (const key of ['bestDistance', 'totalDistance', 'bestSpeed'] as const) s[key] = amount(raw[key])
   for (const key of ['runs', 'totalFlips', 'bestChain', 'bestArea', 'laps'] as const)
     s[key] = numeric(raw[key])
   s.title = honor(s.bestArea)
-  // Equipment came later still. Whatever is not available yet stays in the shed.
-  // A save from before that gets the first piece, just like a new player.
-  const gear = raw.gear === undefined ? GEAR_IDS[0] : raw.gear
-  s.gear = isGear(gear) && unlocked(gear, s.bestArea) ? gear : null
+  if (raw.gear !== null) {
+    if (!isGear(raw.gear) || !unlocked(raw.gear, s.bestArea)) throw Error('装備の形式が違います')
+    s.gear = raw.gear
+  }
   const opts = raw.settings
   if (opts && typeof opts === 'object') {
     for (const key of ['muteMusic', 'muteEffects', 'reduced', 'commentary'] as const) {
@@ -173,7 +171,7 @@ export class Storage {
   load(): Save {
     try {
       const data = localStorage.getItem(SAVE_KEY)
-      if (data) return parseSave(data)
+      if (data && JSON.parse(data)?.version === VERSION) return parseSave(data)
     } catch {
       this.available = false
     }

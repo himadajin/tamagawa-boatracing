@@ -27,7 +27,7 @@ try {
       animations: 'disabled',
     })
   const button = (name) => page.getByRole('button', { name, exact: true })
-  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('tamagawa.boatracing.prototype')))
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('tamagawa.boatracing')))
   const size = async (width, height) => {
     await page.setViewportSize({ width, height })
     await page.evaluate(

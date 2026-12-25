@@ -12,7 +12,7 @@ import { WEATHER } from './weather'
 // Heading and the origin of the two diverging crests are shared by the
 // floating hull, the water mesh, the CPU draft sampler and airborne spray.
 export const driftAngle = (e: Entity) => clamp(e.vx * (isTanker(e.kind) ? 0.009 : 0.029), -0.23, 0.23)
-export const wakeOrigin = (halfLength: number) => Math.max(0, 0.93 * halfLength - 1.46)
+const wakeOrigin = (halfLength: number) => Math.max(0, 0.93 * halfLength - 1.46)
 
 // At the transom the water inherits the heading of the keel. Farther
 // astern the previously emitted wake stays fixed in world coordinates

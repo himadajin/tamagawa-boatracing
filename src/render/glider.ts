@@ -8,7 +8,7 @@ const umber = 0x50433a,
   down = 0x766758,
   keratin = 0x916949,
   skin = 0x694e41
-export const SPAN = 5.76
+const SPAN = 5.76
 const joint = 0.111
 // Shoulder, elbow, wrist, extended fourth finger, distal phalanges.
 // Chord narrows outboard of the wrist and the trailing edge tucks into the leg.

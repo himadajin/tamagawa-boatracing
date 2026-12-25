@@ -25,7 +25,7 @@ function beam(z: number) {
 }
 const deck = (z: number) => 0.284 + 0.122 * clamp((-z - 0.33) / 1.415) ** 2 - 0.047 * clamp((z - 0.78) / 0.37)
 const keel = (z: number) => -0.078 + 0.399 * clamp((-z - 0.53) / 1.215) ** 2
-export const FIN = { height: 0.072, chord: 0.26 }
+const FIN = { height: 0.072, chord: 0.26 }
 function planingSurface(body: Model, metal: Model, paint: number, detail: boolean) {
   // Flat planing boards, sealed outer seams and a thin replaceable shoe.
   // These are visible in the garage reflections and on airborne racers.

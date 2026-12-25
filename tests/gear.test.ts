@@ -81,12 +81,9 @@ test('最初の装備は自動で付き、2つ目からは選んだものを保�
   assert.equal(settle({ ...second, gear: null }, reached(GEAR.ram.area)).gear, null)
 })
 
-test('手に入れていない装備や知らない装備を、セーブから付けない', () => {
-  const save = JSON.parse(JSON.stringify({ ...freshSave(), bestArea: 3 }))
-  for (const gear of ['turbo', 'toString', '<b>', 4, null])
-    assert.equal(parseSave(JSON.stringify({ ...save, gear })).gear, null)
-  assert.equal(parseSave(JSON.stringify({ ...save, gear: 'sponsor' })).gear, 'sponsor')
-  // Saves from before the equipment existed.
-  assert.equal(parseSave(JSON.stringify({ ...save, gear: undefined })).gear, 'sponsor')
-  assert.equal(parseSave(JSON.stringify({ ...save, bestArea: 0, gear: undefined })).gear, null)
+test('手に入れていない装備や知らない装備のセーブを弾く', () => {
+  const save = { ...freshSave(), bestArea: 3 }
+  for (const gear of ['turbo', 'toString', '<b>', 4, undefined])
+    assert.throws(() => parseSave(JSON.stringify({ ...save, gear })))
+  for (const gear of ['sponsor', null]) assert.equal(parseSave(JSON.stringify({ ...save, gear })).gear, gear)
 })

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { D } from '../src/game/economy'
 import { Race, type Result } from '../src/game/race'
-import { freshSave, parseSave, settle, newRecords, titles } from '../src/game/save'
+import { freshSave, parseSave, settle, newRecords, Storage, titles, VERSION } from '../src/game/save'
 import { evenLevels, RACE } from '../src/game/balance'
 
 const results: Result = {
@@ -64,13 +64,15 @@ test('途中保存とリザルトは同じ出走前残高から精算し、二�
 test('未対応バージョン、非数、不正なレベル、負数、構造の違うデータを弾く', () => {
   const valid = freshSave()
   for (const patch of [
-    { version: 2 },
+    { version: VERSION - 1 },
+    { version: VERSION + 1 },
     { cash: '-99' },
     { cash: '1.5' },
     { cash: 'NaN' },
     { totalCash: 'Infinity' },
     { bestDistance: '1e99999999999999999' },
     { levels: {} },
+    { levels: { motor: 1, rudder: 1, hull: 1 } },
     { levels: { ...valid.levels, hull: 0 } },
     { levels: { ...valid.levels, motor: Number.MAX_SAFE_INTEGER + 1 } },
     { runs: 1.5 },
@@ -118,13 +120,35 @@ test('称号は到達水域だけで決まり、表示中の称号は一覧で�
   }
 })
 
-test('燃料タンクが加わる前のセーブは、ほかの強化を保ったままLv.1のタンクで始まる', () => {
-  const old = JSON.parse(JSON.stringify(freshSave()))
-  old.levels = { motor: 12, rudder: 9, hull: 24 }
-  old.cash = '34567890'
-  const save = parseSave(JSON.stringify(old))
-  assert.deepEqual(save.levels, { motor: 12, rudder: 9, hull: 24, tank: 1 })
-  assert(new D(save.cash).eq(34567890))
-  old.levels.tank = 0
-  assert.throws(() => parseSave(JSON.stringify(old)))
+test('違う形式のセーブは捨てて新しく始め、壊れた現行のセーブは上書きせずに残す', () => {
+  const stored = new Map<string, string>()
+  const globals = globalThis as Record<string, unknown>
+  globals.localStorage = {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value),
+  }
+  globals.window = { matchMedia: () => ({ matches: false }) }
+  try {
+    const played = { ...freshSave(), runs: 12, cash: '5000' }
+    new Storage().put(played)
+    const [key] = stored.keys()
+    assert.deepEqual(new Storage().load(), played)
+
+    stored.set(key, JSON.stringify({ ...played, version: VERSION - 1 }))
+    const store = new Storage()
+    assert.deepEqual(store.load(), freshSave())
+    store.put(freshSave())
+    assert.equal(JSON.parse(stored.get(key)!).version, VERSION)
+    assert.equal(stored.size, 1)
+
+    const broken = JSON.stringify({ ...played, cash: 'NaN' })
+    stored.set(key, broken)
+    const guarded = new Storage()
+    assert.deepEqual(guarded.load(), freshSave())
+    guarded.put(freshSave())
+    assert.equal(stored.get(key), broken)
+  } finally {
+    delete globals.localStorage
+    delete globals.window
+  }
 })

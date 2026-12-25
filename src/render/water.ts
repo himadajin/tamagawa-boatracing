@@ -29,7 +29,7 @@ import finish from './finish.frag?raw'
 import { fullScreen, Reprojection } from './reprojection'
 import { Bloom } from './bloom'
 
-export function rippleMap() {
+function rippleMap() {
   const size = 256,
     rand = randomStream(884)
   const noise = new Float32Array(size * size)

@@ -2,7 +2,7 @@ import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat } from '
 
 // Observer at rest in a Schwarzschild exterior. Distances in units GM/c².
 // Snell's law for a local static tetrad: b = R sin(alpha) / sqrt(1-2/R).
-export const STATION_RADIUS = 78
+const STATION_RADIUS = 78
 export const CAPTURE = 3 * Math.sqrt(3)
 export const impactScale = STATION_RADIUS / Math.sqrt(1 - 2 / STATION_RADIUS)
 export const shadowHalfAngle = Math.asin(CAPTURE / impactScale)
