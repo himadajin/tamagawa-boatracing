@@ -191,6 +191,7 @@ export function* lostCoast(region: Region) {
     yield
     const s = Math.sign(x)
     outcrop(m, r, [x, -1.8, z], [w, h, d], pick(r, limestone), 0.52, 0.26, true)
+    yield
     for (let j = 0; j < 11; j++) {
       const a = (TAU * j) / 11
       const width = w * (0.137 + 0.217 * r())
@@ -200,6 +201,7 @@ export function* lostCoast(region: Region) {
       outcrop(m, r, [side, -0.41, depth], [width, crown, width * 1.26], pick(r, limestone), 0.37, 0.23)
     }
     if (z < -800) continue
+    yield
     const bx = x - s * w * 1.035
     for (let j = 0; j < 27; j++) {
       const f = r() - 0.5,
@@ -219,6 +221,7 @@ export function* lostCoast(region: Region) {
         pz = z + 0.39 * d * sin(a)
       grove.tree(px, 0.461 * h, pz, 12.14 + r() * 31, false, pick(r, [0x334324, 0x424a26, 0x4b5834]))
     }
+    yield
     const forest = 0x444a35
     outcrop(m, r, [x - s * w * 0.064, h * 0.667, z], [w * 0.346, h * 0.286, d * 0.362], forest, 0.85, 0.17)
     sprayLine(spray, r, bx - s * 5, z, d * 1.86, 2.7, 17)

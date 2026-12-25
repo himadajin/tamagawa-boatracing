@@ -78,10 +78,12 @@ export function* escarpment(region: Region) {
     const x = axis(u)
     return face(x, (ledge(x) + 1.8) * v - 1.9)
   })
+  yield
   rocks.terrain(0x495137, 244, 10, 2, (u, v) => {
     const x = axis(u)
     return [x, ledge(x) - 0.126 + 3.11 * v * v + v * sin(x * 0.31), edge(x) - v * 114]
   })
+  yield
   for (const x of [-128, -111, -86, -59, -46, -16, -9, 7, 34, 53, 69, 105, 132]) {
     const w = x < -4 && x > -52 ? 3.16 : 10 + 15 * r()
     const h = ledge(x) * (0.87 + 0.32 * r())
@@ -140,7 +142,7 @@ export function* escarpment(region: Region) {
         palm(cover, r, x, 1.43, z, 3.47 + r() * 5.32, false, true)
         reeds(cover, r, x - s * 2, 0.14, z, 2.11, 6, 1.84, 31, true)
       }
-      if (j % 3 === 2) yield
+      yield
     }
     mineral(bank, region.root)
     trees.build(region.root)

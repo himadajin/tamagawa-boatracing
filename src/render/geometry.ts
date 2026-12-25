@@ -6,6 +6,9 @@ export type Vec = [number, number, number]
 export const PI = Math.PI
 export const TAU = PI * 2
 const box = new T.BoxGeometry()
+const boxPositions = box.attributes.position.array
+const boxNormals = box.attributes.normal.array
+const boxIndices = box.index!.array
 const shapes = new Map<string, T.BufferGeometry>()
 const shades = new Map<number, T.Color>()
 const skin = new T.MeshPhongMaterial({
@@ -39,14 +42,68 @@ function shade(hex: number) {
 
 /** Bake small rigid parts into one draw, keeping individual normals and vertex colours. */
 export class Model {
-  private positions: number[] = []
-  private colors: number[] = []
-  private normals: number[] = []
-  private faces: number[] = []
+  private positions = new Float32Array(0)
+  private colors = new Float32Array(0)
+  private normals = new Float32Array(0)
+  private faces = new Uint32Array(0)
+  private coordinates = 0
+  private indexCount = 0
   private reduced?: number[]
   private copied = 0
   get vertexCount() {
-    return this.positions.length / 3
+    return this.coordinates / 3
+  }
+
+  // Reserve once per primitive. A partially built model can survive several
+  // generator yields, so its buffers must stay independent of other models.
+  private reserve(vertices: number, indices: number) {
+    const needed = this.coordinates + vertices * 3
+    if (needed > this.positions.length) {
+      const capacity = Math.max(needed, this.positions.length * 2, 3 * 256)
+      const grow = (old: Float32Array) => {
+        const next = new Float32Array(capacity)
+        next.set(old)
+        return next
+      }
+      this.positions = grow(this.positions)
+      this.normals = grow(this.normals)
+      this.colors = grow(this.colors)
+    }
+    if (this.indexCount + indices > this.faces.length) {
+      const next = new Uint32Array(Math.max(this.indexCount + indices, this.faces.length * 2, 512))
+      next.set(this.faces)
+      this.faces = next
+    }
+  }
+
+  private vertex(
+    x: number,
+    y: number,
+    z: number,
+    nx: number,
+    ny: number,
+    nz: number,
+    r: number,
+    g: number,
+    b: number,
+  ) {
+    const i = this.coordinates
+    this.positions[i] = x
+    this.positions[i + 1] = y
+    this.positions[i + 2] = z
+    this.normals[i] = nx
+    this.normals[i + 1] = ny
+    this.normals[i + 2] = nz
+    this.colors[i] = r
+    this.colors[i + 1] = g
+    this.colors[i + 2] = b
+    this.coordinates += 3
+  }
+
+  private triangle(a: number, b: number, c: number) {
+    this.faces[this.indexCount++] = a
+    this.faces[this.indexCount++] = b
+    this.faces[this.indexCount++] = c
   }
 
   // The high-detail mesh owns all attributes. A level only replaces the
@@ -58,16 +115,16 @@ export class Model {
     return indices
   }
   detail(build: () => void) {
-    this.through(this.faces.length)
+    this.through(this.indexCount)
     build()
-    this.copied = this.faces.length
+    this.copied = this.indexCount
   }
   section(build: () => void, coarse: (indices: number[], first: number, count: number) => void) {
-    const start = this.positions.length / 3
-    const indices = this.through(this.faces.length)
+    const start = this.vertexCount
+    const indices = this.through(this.indexCount)
     build()
-    coarse(indices, start, this.positions.length / 3 - start)
-    this.copied = this.faces.length
+    coarse(indices, start, this.vertexCount - start)
+    this.copied = this.indexCount
   }
   terrain(c: number, w: number, h: number, step: number, fn: (u: number, v: number) => Vec) {
     this.section(
@@ -93,27 +150,56 @@ export class Model {
     normalMat.getNormalMatrix(mat)
     const att = geo.attributes,
       tint = shade(c)
-    const offset = this.positions.length / 3
-    for (let i = 0; i < att.position.count; i++) {
-      vector.fromBufferAttribute(att.position, i).applyMatrix4(mat)
-      this.positions.push(vector.x, vector.y, vector.z)
+    const offset = this.vertexCount
+    const count = att.position.count
+    this.reserve(count, geo.index?.count ?? count)
+    for (let i = 0; i < count; i++) {
+      pos.fromBufferAttribute(att.position, i).applyMatrix4(mat)
       vector.fromBufferAttribute(att.normal, i).applyNormalMatrix(normalMat)
-      this.normals.push(vector.x, vector.y, vector.z)
-      if (att.color) {
-        vector.fromBufferAttribute(att.color, i)
-        this.colors.push(tint.r * vector.x, tint.g * vector.y, tint.b * vector.z)
-      } else this.colors.push(tint.r, tint.g, tint.b)
+      const color = att.color
+      this.vertex(
+        pos.x,
+        pos.y,
+        pos.z,
+        vector.x,
+        vector.y,
+        vector.z,
+        color ? tint.r * color.getX(i) : tint.r,
+        color ? tint.g * color.getY(i) : tint.g,
+        color ? tint.b * color.getZ(i) : tint.b,
+      )
     }
     if (geo.index) {
-      for (const i of geo.index.array) this.faces.push(i + offset)
+      const indices = geo.index.array
+      for (let i = 0; i < indices.length; i++) this.faces[this.indexCount++] = offset + indices[i]
     } else {
-      for (let i = 0; i < att.position.count; i++) this.faces.push(offset + i)
+      for (let i = 0; i < count; i++) this.faces[this.indexCount++] = offset + i
     }
     return this
   }
 
   box(c: number, p: Vec, size: Vec, r: Vec = zero) {
-    return this.add(box, c, p, size, r)
+    // Positive axis scales leave the six unit normals unchanged. Keep the
+    // same vertex and index order as BoxGeometry, including for detail cuts.
+    if (r !== zero || size[0] <= 0 || size[1] <= 0 || size[2] <= 0) return this.add(box, c, p, size, r)
+    const offset = this.vertexCount
+    const tint = shade(c)
+    this.reserve(boxPositions.length / 3, boxIndices.length)
+    for (let i = 0; i < boxPositions.length; i += 3) {
+      this.vertex(
+        boxPositions[i] * size[0] + p[0],
+        boxPositions[i + 1] * size[1] + p[1],
+        boxPositions[i + 2] * size[2] + p[2],
+        boxNormals[i],
+        boxNormals[i + 1],
+        boxNormals[i + 2],
+        tint.r,
+        tint.g,
+        tint.b,
+      )
+    }
+    for (let i = 0; i < boxIndices.length; i++) this.faces[this.indexCount++] = offset + boxIndices[i]
+    return this
   }
   round(c: number, p: Vec, size: Vec, bevel = 0.03, r: Vec = zero, detail = 1) {
     const g = shape(
@@ -154,7 +240,8 @@ export class Model {
     else tangent.normalize()
     bitangent.crossVectors(normal, tangent)
     const color = shade(c),
-      base = this.positions.length / 3
+      base = this.vertexCount
+    this.reserve(sides * 2, sides * 6)
     for (let i = 0; i < sides; i++) {
       const theta = (i * TAU) / sides,
         u = Math.cos(theta),
@@ -162,19 +249,12 @@ export class Model {
       const x = tangent.x * u + bitangent.x * v,
         y = tangent.y * u + bitangent.y * v,
         z = tangent.z * u + bitangent.z * v
-      this.positions.push(
-        a[0] + x * r,
-        a[1] + y * r,
-        a[2] + z * r,
-        b[0] + x * end,
-        b[1] + y * end,
-        b[2] + z * end,
-      )
-      this.normals.push(x, y, z, x, y, z)
-      this.colors.push(color.r, color.g, color.b, color.r, color.g, color.b)
+      this.vertex(a[0] + x * r, a[1] + y * r, a[2] + z * r, x, y, z, color.r, color.g, color.b)
+      this.vertex(b[0] + x * end, b[1] + y * end, b[2] + z * end, x, y, z, color.r, color.g, color.b)
       const lo = base + i * 2,
         hi = base + ((i + 1) % sides) * 2
-      this.faces.push(lo, hi, lo + 1, lo + 1, hi, hi + 1)
+      this.triangle(lo, hi, lo + 1)
+      this.triangle(lo + 1, hi, hi + 1)
     }
     return this
   }
@@ -210,7 +290,7 @@ export class Model {
   }
   quad(c: number, a: Vec, b: Vec, d: Vec, e: Vec) {
     // Flat quads are common in crowds, lights and windows. Write them directly.
-    const off = this.positions.length / 3,
+    const off = this.vertexCount,
       tint = shade(c)
     // Cross the diagonals (area-weighted sum of both face normals).
     // An arch or tapered sill can close to a triangle, with a == e.
@@ -219,26 +299,30 @@ export class Model {
     vector.set(d[0] - a[0], d[1] - a[1], d[2] - a[2]).cross(pos)
     if (vector.lengthSq() < 1e-22) return this
     vector.normalize()
-    this.positions.push(...a, ...b, ...e, ...d)
-    for (let i = 0; i < 4; i++) {
-      this.colors.push(tint.r, tint.g, tint.b)
-      this.normals.push(vector.x, vector.y, vector.z)
-    }
-    this.faces.push(off, off + 1, off + 2, off + 1, off + 3, off + 2)
+    this.reserve(4, 6)
+    for (const p of [a, b, e, d])
+      this.vertex(p[0], p[1], p[2], vector.x, vector.y, vector.z, tint.r, tint.g, tint.b)
+    this.triangle(off, off + 1, off + 2)
+    this.triangle(off + 1, off + 3, off + 2)
     return this
   }
   geometry() {
+    // Only upload the populated prefix. The attribute constructors copy it
+    // so edits to a finished mesh cannot affect the builder or later meshes.
     const g = new T.BufferGeometry()
-    g.setAttribute('position', new T.Float32BufferAttribute(this.positions, 3))
-    g.setAttribute('normal', new T.Float32BufferAttribute(this.normals, 3))
-    g.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3))
-    g.setIndex(this.faces)
+    g.setAttribute('position', new T.Float32BufferAttribute(this.positions.subarray(0, this.coordinates), 3))
+    g.setAttribute('normal', new T.Float32BufferAttribute(this.normals.subarray(0, this.coordinates), 3))
+    g.setAttribute('color', new T.Float32BufferAttribute(this.colors.subarray(0, this.coordinates), 3))
+    const indices = this.faces.subarray(0, this.indexCount)
+    // WebGL reserves 0xffff for primitive restart. Match Three's setIndex.
+    const wide = this.vertexCount >= 65536 && indices.some((i) => i >= 65535)
+    g.setIndex(wide ? new T.Uint32BufferAttribute(indices, 1) : new T.Uint16BufferAttribute(indices, 1))
     return g
   }
   mesh(parent: T.Object3D, finish: 'paint' | 'lit' | 'flat' = 'flat') {
-    if (!this.faces.length) return
+    if (!this.indexCount) return
     const m = new T.Mesh(this.geometry(), finish === 'paint' ? skin : finish === 'lit' ? glow : matte)
-    if (this.reduced) indexLevels(m, this.through(this.faces.length))
+    if (this.reduced) indexLevels(m, this.through(this.indexCount))
     parent.add(m)
     return m
   }
