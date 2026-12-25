@@ -251,7 +251,7 @@ export class GameRenderer {
       head.rotation.set(0.096 + 0.076 * brace, -tilt * 0.22, tilt * 0.18)
       this.view.chase(run, dt, ocean, sea.drop.progress)
       if (this.resultView) this.view.finish(this.resultView.width, this.resultView.height)
-      this.traffic.update(run, this.low, sea, this.view.camera, this.renderer.domElement.height)
+      this.traffic.update(run, this.low, sea, this.view.camera, this.renderer.domElement.height, reduced)
       for (const e of run.events) {
         if (e.type === 'burst')
           this.effects.burst(e.effect, e.x, e.z, e.y, this.low ? Math.ceil(e.count * 0.65) : e.count)

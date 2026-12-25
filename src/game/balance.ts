@@ -97,6 +97,30 @@ export const THROTTLE = {
   /** How quickly the hull changes between the two, per second. */
   bite: 5,
 }
+/** Small gains for skilful steering. They lift the speed limit a little for a moment. */
+export const SLIP = {
+  near: 0.05,
+  /** Gained per second of turning with the throttle closed, once it opens again. */
+  turn: 0.2,
+  shortest: 0.3,
+  most: 0.12,
+  /** Highest excess over the cruising speed, and how fast it fades per second. */
+  limit: 0.1,
+  fade: 0.035,
+}
+/** The finishing move. Only breaking things charges it, hard ones most of all. */
+export const SURGE = {
+  /** Charge for an obstacle that took everything the boat had, and for each link of a chain. */
+  hit: 0.09,
+  link: 0.003,
+  /** Charge starts to fade after this many seconds without a break. */
+  patience: 4,
+  fade: 0.045,
+  bump: 0.2,
+  seconds: 8,
+  speed: 1.3,
+  prize: 2,
+}
 export const FUEL = {
   tank: 60,
   low: 14,

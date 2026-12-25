@@ -1,8 +1,9 @@
-import { COLLISION, ECONOMY, FUEL, RACE, type Levels } from './balance'
+import { COLLISION, ECONOMY, FUEL, RACE, SLIP, SURGE, type Levels } from './balance'
 import { Boat } from './boat'
 import {
   chainContact,
   collision,
+  contactRatio,
   deflectMarker,
   hardness,
   impactOf,
@@ -29,12 +30,14 @@ import { locate, ordinal, type Place } from './stages'
 
 export type Finish = 'fuel' | 'return' | 'recovered'
 export type Cue =
-  'click' | 'purchase' | 'cash' | 'evolve' | 'boost' | 'splash' | 'bump' | 'flip' | 'heavy' | 'boom'
+  'click' | 'purchase' | 'cash' | 'evolve' | 'boost' | 'splash' | 'bump' | 'flip' | 'heavy' | 'boom' | 'horn'
 export type Burst = 'blast' | 'foam' | 'impact' | 'explosion' | 'wave' | 'turbo'
 export type GameEvent =
   | { type: 'earn'; amount: D; label: string; important: boolean }
   | { type: 'message'; title: string; line: string; priority: number; keep: boolean }
   | { type: 'sound'; cue: Cue }
+  /** A short remark without a prize. */
+  | { type: 'note'; label: string }
   | { type: 'burst'; effect: Burst; x: number; z: number; y: number; count: number; source?: Obstacle }
   /** `hold` nearly freezes the picture for that many seconds. */
   | { type: 'bump'; strength: number; hold?: number }
@@ -78,6 +81,12 @@ export class Race {
   end: Finish | null = null
   /** The field waits on the line until the throttle opens for the first time. */
   started = false
+  /** Progress towards the finishing move, from 0 to 1. At 1 it waits for a hard target. */
+  charge = 0
+  surges = 0
+  private quiet = 0
+  private turning = 0
+  private hornAt = -9
   private low = false
   private stageIncome = new D(1)
   private secondsFraction = 0
@@ -99,6 +108,9 @@ export class Race {
   }
   get power() {
     return clamp(this.stats.energy + Math.max(0, this.boat.throttle - 1) * 0.7)
+  }
+  get ready() {
+    return this.charge >= 1
   }
   get drifting() {
     return this.fuel <= 0
@@ -229,7 +241,13 @@ export class Race {
                 ? '転覆'
                 : '粉砕'
     const links = Math.min(loot.maxChain, chain) - 1
-    this.earn(loot.smash * data.bounty * (1 + links * loot.chain), label, chain > 1 || data.bounty > 2)
+    if (links > 0) this.build(SURGE.link)
+    const prize = b.surge ? SURGE.prize : 1
+    this.earn(
+      loot.smash * data.bounty * (1 + links * loot.chain) * prize,
+      label,
+      chain > 1 || data.bounty > 2,
+    )
     const heavy = big || kind === 'barge'
     this.cue(heavy ? 'heavy' : isGold(kind) ? 'cash' : data.blast ? 'boom' : 'flip')
     this.burst(data.blast ? 'blast' : heavy ? 'explosion' : 'impact', e.x, e.z, heavy ? 49 : 19, 0.6, kind)
@@ -252,7 +270,23 @@ export class Race {
     const b = this.boat
     const contact = collision(b, e, this.stats, ordinal(this.place))
     if (!contact) return
+    const refused = contact.type === 'bump' || contact.type === 'slide'
+    if (e.kind !== 'pier' && b.surge) return this.strike(e, contact.ratio, true)
+    if (
+      this.ready &&
+      e.kind !== 'pier' &&
+      (refused || (contact.type === 'smash' && isMajor(e.kind as Obstacle)))
+    ) {
+      this.begin()
+      return this.strike(e, contact.ratio, true)
+    }
     switch (contact.type) {
+      case 'near':
+        e.passed = true
+        if (b.surge || b.shield || this.fuel <= 0 || b.speed - e.velocity < 4) break
+        b.push(SLIP.near)
+        this.events.push({ type: 'note', label: 'すり抜け加速' })
+        break
       case 'smash':
         this.strike(e, contact.ratio)
         break
@@ -264,14 +298,33 @@ export class Race {
         e.passed = true
     }
   }
-  private strike(e: Entity, ratio: number) {
+  private build(amount: number) {
+    if (this.boat.surge) return
+    this.quiet = 0
+    if (this.ready) return
+    this.charge = Math.min(1, this.charge + amount)
+    if (!this.ready) return
+    this.message('大まくり準備完了', '赤く光る船に突っ込めば発動します。', 4)
+    this.cue('purchase')
+  }
+  private begin() {
+    this.charge = 0
+    this.surges++
+    this.boat.surge = SURGE.seconds
+    this.message('大まくり！', '橋脚のほかは、何でも突き破れます。', 5)
+    this.cue('evolve')
+    this.burst('turbo')
+  }
+  /** `free` breaks anything without losing speed. */
+  private strike(e: Entity, ratio: number, free = false) {
     const b = this.boat
     e.passed = true
     // A fast boat covers metres within one step. Launch the wreck from the bow.
     if (ratio < Infinity) e.z = Math.max(e.z, SHIPS[e.kind as Obstacle].length * 0.5 + 0.6)
     const cost = hardness(e, ordinal(this.place))
-    const surplus = ratio < Infinity ? (ratio - 1) * cost : 0
-    if (ratio < Infinity) {
+    const surplus = Math.max(free ? 2 * cost : 0, ratio < Infinity ? (ratio - 1) * cost : 0)
+    if (free) this.events.push({ type: 'bump', strength: 0.45, hold: cost > 3 ? 0.06 : 0 })
+    else if (ratio < Infinity) {
       // Breaking uses up speed. Only the closing speed counts, so a rival ahead
       // never brings the boat below its own pace.
       const closing = b.speed - e.velocity
@@ -282,6 +335,7 @@ export class Race {
       // The harder it was, the longer the picture holds.
       const effort = clamp(1 / ratio)
       this.events.push({ type: 'bump', strength: 0.2 + 0.5 * effort, hold: 0.11 * effort * effort })
+      this.build(SURGE.hit * effort * effort)
     }
     // Keep clear of whatever follows right behind while the speed is gone.
     b.shield = Math.max(b.shield, 0.3)
@@ -335,6 +389,7 @@ export class Race {
       e.shoveZ = b.speed * 0.75 * clamp(ratio + 0.2)
     }
     this.bumps++
+    if (!this.ready) this.charge = Math.max(0, this.charge - SURGE.bump)
     this.fuel = Math.max(0, this.fuel - FUEL.bump)
     e.wear *= COLLISION.wear
     b.shield = COLLISION.shield + (major ? 0.5 : 0)
@@ -358,6 +413,29 @@ export class Race {
     if (e.z > 0 || e.velocity <= this.boat.speed) return
     const offset = e.x - this.boat.x
     if (Math.abs(offset) < width + 1.5) e.x0 += (Math.sign(offset) || (e.id % 2 ? 1 : -1)) * dt * 5
+  }
+
+  /** Ships ahead that would repel the boat now switch on a warning lamp. Speeding up may put it out. */
+  private warn() {
+    const b = this.boat,
+      area = ordinal(this.place)
+    for (const e of this.course.entities) {
+      if (!isBoat(e.kind) || !isObstacle(e.kind)) continue
+      const { width, length, armor } = SHIPS[e.kind]
+      const gap = e.z - length
+      const closing = b.speed - e.velocity
+      const near = gap > 0 && gap < Math.max(12, closing * 2.4) && Math.abs(e.x - b.x) < width + 1.6
+      const before = e.warned
+      e.warned =
+        near &&
+        !b.surge &&
+        !e.flight &&
+        !e.passed &&
+        contactRatio(b, e, this.stats, area) < (before ? 1.04 : 1)
+      if (!e.warned || before || armor < 2.5 || closing < 3 || this.elapsed - this.hornAt < 4) continue
+      this.hornAt = this.elapsed
+      this.cue('horn')
+    }
   }
 
   private updateObjects(dt: number, travel: number) {
@@ -408,13 +486,27 @@ export class Race {
 
   /** The engine burns fuel, not the distance. Recovering speed therefore has a price. */
   private consume(dt: number, gas: boolean) {
-    if (this.fuel <= 0) return
+    if (this.fuel <= 0 || this.boat.surge) return
     this.fuel = Math.max(0, this.fuel - this.pace * dt * FUEL.perMetre * (gas ? 1 : FUEL.idling))
     if (!this.fuel) this.message('燃料切れ', '惰性で進みます。何かを壊せば再始動！', 4)
     else if (this.fuel < FUEL.low && !this.low) {
       this.low = true
       this.message('燃料残りわずか', '船や障害物を壊すと補給できます。', 2)
     }
+  }
+
+  /** Turning with the throttle closed pays back part of the lost speed when it opens again. */
+  private turn(dt: number, input: number, gas: boolean) {
+    const b = this.boat
+    if (!gas) {
+      if (Math.abs(input) > 0.35 && b.throttle > 0.3 && !b.air) this.turning += dt
+      return
+    }
+    if (this.turning >= SLIP.shortest && this.fuel > 0) {
+      b.push(Math.min(SLIP.most, this.turning * SLIP.turn))
+      this.events.push({ type: 'note', label: '旋回加速' })
+    }
+    this.turning = 0
   }
 
   /** The same fixed step runs in the browser and in the headless balance simulation. */
@@ -426,7 +518,10 @@ export class Race {
     }
     this.elapsed += dt
     const b = this.boat
-    const powered = this.fuel > 0 && (gas || b.boost > 0)
+    const powered = (this.fuel > 0 || b.surge > 0) && (gas || b.boost > 0)
+    this.turn(dt, input, gas)
+    this.quiet += dt
+    if (!this.ready && this.quiet > SURGE.patience) this.charge = Math.max(0, this.charge - SURGE.fade * dt)
     const motion = b.update(dt, clamp(input, -1, 1), this.place, this.stats, this.elapsed, powered)
     const travel = b.speed * dt
     this.consume(dt, gas)
@@ -448,6 +543,7 @@ export class Race {
       this.course.special = ''
     }
     this.updateObjects(dt, travel)
+    this.warn()
     if (this.fuel <= 0 && b.speed < FUEL.halt) this.end = 'fuel'
   }
 

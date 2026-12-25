@@ -33,13 +33,16 @@ function plan(run: Race, mode: string): { steer: number; target?: Entity } {
     if (isObstacle(o.kind)) {
       const ship = SHIPS[o.kind]
       half = ship.width + 0.5
-      if (onArrival(run, o) < (skilled ? 1.05 : 1)) {
+      const hard = onArrival(run, o) < (skilled ? 1.05 : 1)
+      if (hard && !run.ready && !b.surge) {
         // Steer clear of anything that would repel the boat.
         if (casual || offset > ship.width + 1 || o.z > b.speed * 0.9 + ship.length + 3) continue
         const side = o.x > b.x ? -1 : 1
         return { steer: clamp((o.x + side * (ship.width + 1.2) - b.x) * 2, -1, 1) }
       }
       weight = 7 + Math.min(14, ship.fuel * 1.4 + (skilled ? Math.sqrt(ship.bounty) * 2 : 0))
+      // Ready for the finishing move, so go for something that needs it.
+      if (hard && run.ready) weight += 12
     } else if (o.kind === 'ramp') continue
     const time = (o.z - 2) / Math.max(1, b.speed - o.velocity)
     if (Math.max(0, offset - half) > Math.max(0, time - 0.35) * sideways) continue
@@ -101,6 +104,7 @@ export function play(levels: Levels, seed: number, mode: string, maxSeconds = 60
     bumps: run.bumps,
     tankers: run.tankers,
     restarts: run.restarts,
+    surges: run.surges,
     lifted: lifted / run.elapsed,
     fuel: fuel / run.elapsed / FUEL.tank,
     firstReach,
@@ -154,6 +158,7 @@ if (typeof process !== 'undefined' && process.argv[1]?.endsWith('balance.ts')) {
         fuel: Math.round(r.fuel * 100) + '%',
         restart: r.restarts,
         lifted: Math.round(r.lifted * 100) + '%',
+        surge: r.surges,
         heavy: r.tankers,
         objects: r.maxObjects,
         reason: r.reason,

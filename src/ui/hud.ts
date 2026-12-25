@@ -1,6 +1,6 @@
 import { D, distance, format } from '../game/economy'
 import { ordinal, STAGES } from '../game/stages'
-import { FUEL } from '../game/balance'
+import { FUEL, SURGE } from '../game/balance'
 import { isGold } from '../game/course'
 import { clamp } from '../game/math'
 import type { GameEvent, Race } from '../game/race'
@@ -27,6 +27,7 @@ const hud = `
   <div class="systems">
     <div class="gauges">
       <div class="gauge fuel"><div class="g-text">${icon('fuel')}<span>燃料</span><b></b></div><div class="track"><i></i></div></div>
+      <div class="gauge surge"><div class="g-text">${icon('boost')}<span>大まくり</span><b></b></div><div class="track"><i></i></div></div>
     </div>
   </div>
   <div id="guide"></div>
@@ -77,7 +78,17 @@ export class Hud {
     parent.innerHTML = hud
     this.root = parent.querySelector('.racing')!
     for (const el of this.root.querySelectorAll<HTMLElement>('[id]')) this.ui[el.id] = el
-    for (const selector of ['.fuel', '.fuel i', '.fuel b', '#news i', '#news b', '#news span']) {
+    for (const selector of [
+      '.fuel',
+      '.fuel i',
+      '.fuel b',
+      '.surge',
+      '.surge i',
+      '.surge b',
+      '#news i',
+      '#news b',
+      '#news span',
+    ]) {
       this.ui[selector] = this.root.querySelector(selector)!
     }
     this.keyboard = matchMedia('(pointer:fine)').matches
@@ -117,7 +128,15 @@ export class Hud {
   private tell(message: Bulletin, commentary: boolean) {
     const { title, priority } = message
     const line =
-      commentary || ['弾き返された！', '燃料残りわずか', '燃料切れ', 'エンジン再始動！'].includes(title)
+      commentary ||
+      [
+        '弾き返された！',
+        '燃料残りわずか',
+        '燃料切れ',
+        'エンジン再始動！',
+        '大まくり準備完了',
+        '大まくり！',
+      ].includes(title)
         ? message.line
         : ''
     const stage = stageOf(title)
@@ -156,6 +175,18 @@ export class Hud {
     n.classList.add('show')
     this.newsTime = stage >= 0 ? 2.42 : priority >= 3 ? 2.15 : 1.98
     this.priority = priority
+  }
+  /** Skilful steering earns speed, not money. */
+  private note(label: string) {
+    const box = document.createElement('div')
+    box.className = 'reward'
+    const b = document.createElement('b')
+    b.textContent = label
+    box.append(b)
+    const layer = this.ui.loot
+    while (layer.children.length >= 2) layer.firstElementChild?.remove()
+    layer.append(box)
+    box.addEventListener('animationend', () => box.remove(), { once: true })
   }
   private popup() {
     if (!this.label) return
@@ -203,7 +234,8 @@ export class Hud {
         this.popupCash = this.popupCash.add(e.amount)
         if (!this.rich || e.important) this.label = e.label
         this.rich ||= e.important
-      } else if (e.type === 'message') this.tell(e, commentary)
+      } else if (e.type === 'note') this.note(e.label)
+      else if (e.type === 'message') this.tell(e, commentary)
     }
     if (this.newsTime <= 0.15 && this.pending.length) this.tell(this.pending.shift()!, commentary)
     if (this.newsTime < 0 && this.current) {
@@ -230,5 +262,13 @@ export class Hud {
     meter(ui['.fuel i'], r.fuel / FUEL.tank)
     write(ui['.fuel b'], Math.ceil(r.fuel) + ' / ' + FUEL.tank)
     ui['.fuel'].classList.toggle('low', r.fuel < FUEL.low)
+    const { surge } = r.boat
+    meter(ui['.surge i'], surge ? surge / SURGE.seconds : r.charge)
+    write(
+      ui['.surge b'],
+      surge ? surge.toFixed(1) + ' 秒' : r.ready ? '満タン' : Math.floor(r.charge * 100) + '%',
+    )
+    ui['.surge'].classList.toggle('ready', r.ready || surge > 0)
+    this.root.classList.toggle('surging', surge > 0)
   }
 }

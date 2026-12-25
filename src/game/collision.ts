@@ -65,6 +65,13 @@ export interface Contact {
   /** Impact divided by hardness. The obstacle breaks from 1. */
   ratio: number
 }
+/** Impact divided by hardness if the two met at their present speeds and lateral offset. */
+export function contactRatio(ship: Boat, obj: Entity, stats: Stats, area: number) {
+  // A glancing blow transfers less energy than a square hit.
+  const angle = clamp(Math.abs(obj.x - ship.x) / (SHIPS[obj.kind as Obstacle].width + 0.586))
+  return (impactOf(ship, obj, stats) * mix(SQUARE, 0.85, angle)) / hardness(obj, area)
+}
+
 export function collision(ship: Boat, obj: Entity, stats: Stats, area: number): Contact | undefined {
   const kind = obj.kind as Obstacle
   const { width, length } = SHIPS[kind]
@@ -75,9 +82,7 @@ export function collision(ship: Boat, obj: Entity, stats: Stats, area: number): 
     rz = length + 1.29
   const hit = swept(oldX, obj.prevZ, x, obj.z, rx, rz)
   const wash = stats.wake > 0 && swept(oldX, obj.prevZ, x, obj.z, rx + stats.wake, rz * 0.58)
-  // A glancing blow transfers less energy than a square hit.
-  const angle = clamp(Math.abs(x) / rx)
-  const ratio = (impactOf(ship, obj, stats) * mix(SQUARE, 0.85, angle)) / hardness(obj, area)
+  const ratio = contactRatio(ship, obj, stats, area)
   if (ship.height < SHIPS[kind].height) {
     if ((hit || wash) && ratio >= 1) return { type: 'smash', ratio: hit ? ratio : Infinity }
     if (hit && !ship.shield) return { type: 'bump', ratio }

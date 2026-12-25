@@ -99,6 +99,8 @@ export interface Entity {
   /** Decaying velocity after being struck without breaking. */
   shoveX: number
   shoveZ: number
+  /** The crew has noticed a boat approaching that their hull would repel. */
+  warned: boolean
   /** Age at which a wreck last ran into this hull without breaking it. */
   jolt: number
 }
@@ -126,6 +128,7 @@ export function entity(kind: Kind, x: number, z: number, id = 1, lane = 1): Enti
     wear: 1,
     shoveX: 0,
     shoveZ: 0,
+    warned: false,
     jolt: -9,
   }
 }

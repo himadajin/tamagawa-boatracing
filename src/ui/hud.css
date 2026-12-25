@@ -255,7 +255,19 @@
   bottom: var(--hud-bottom);
 }
 .gauge {
-  width: min(62%, 320px);
+  width: min(46%, 270px);
+}
+.gauges {
+  display: flex;
+  justify-content: space-between;
+  gap: 8%;
+}
+.surge .g-text {
+  white-space: nowrap;
+}
+.surge.ready,
+.surging .speed {
+  color: #f0c069;
 }
 .g-text {
   display: flex;

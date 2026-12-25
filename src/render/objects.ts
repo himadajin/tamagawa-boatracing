@@ -19,6 +19,7 @@ import { driftAngle, type WakeField } from './hydrodynamics'
 import { smooth } from '../game/math'
 import { Model, PI, TAU } from './geometry'
 import { surfaceMaterial } from './materials'
+import { Beacons } from './beacon'
 import { trainingRamp } from './equipment'
 import { container, deckLoad, liquidTank } from './marine'
 import { vessel } from './vessels'
@@ -97,6 +98,7 @@ class Batch {
 }
 export class Traffic {
   root = new T.Group()
+  private beacons = new Beacons()
   private close?: Fleet
   prepareFleet(boat?: ConstructorParameters<typeof Fleet>[0]) {
     if (this.close) return
@@ -127,6 +129,7 @@ export class Traffic {
   private prepared = new WeakSet<T.Material>()
   private sighted = new WeakSet<Entity>()
   constructor(private provision: (mesh: T.InstancedMesh) => void) {
+    this.root.add(this.beacons.root)
     this.cargo = new Batch(this.root, container(), this.ships, 160)
     // Enable instanced tinting before precompilation, even with an empty hold.
     this.tanks = new Batch(this.root, liquidTank(), this.ships, 160)
@@ -210,7 +213,15 @@ export class Traffic {
       mesh.setMatrixAt(mesh.count++, item.transform)
     }
   }
-  update(r: Race, low: boolean, field: WakeField, camera: T.PerspectiveCamera, pixels: number) {
+  update(
+    r: Race,
+    low: boolean,
+    field: WakeField,
+    camera: T.PerspectiveCamera,
+    pixels: number,
+    reduced: boolean,
+  ) {
+    this.beacons.begin(pixels)
     for (const b of this.batches.values()) b.mesh.count = 0
     if (this.close) this.close.mesh.count = 0
     this.cargo.mesh.count = this.tanks.mesh.count = this.posts.mesh.count = 0
@@ -286,6 +297,7 @@ export class Traffic {
             -driftAngle(e),
             roll + (1 - e.wear) * 0.42 + rocking(e),
           )
+          if (ship && e.warned) this.beacons.add(e, ship, r, reduced)
           if (ship && isTanker(k)) {
             field.impacts.cargo.stowed(e, ship)
             this.stowCargo(e, ship)
@@ -300,6 +312,7 @@ export class Traffic {
         }
       } else if (k === 'ramp') b.add(x, 0.091 + ocean, z)
     }
+    this.beacons.end()
     this.posts.flush()
     this.close?.flush()
     for (const b of this.batches.values()) b.flush()

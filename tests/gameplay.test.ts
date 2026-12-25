@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Boat } from '../src/game/boat'
-import { COLLISION, FUEL, RACE, initialLevels } from '../src/game/balance'
+import { COLLISION, FUEL, RACE, SLIP, SURGE, initialLevels } from '../src/game/balance'
 import { capabilities, spoolUp } from '../src/game/economy'
 import { STAGES, LAP_LENGTH, locate, ordinal } from '../src/game/stages'
 import { entity, SHIPS, isObstacle, TILE, type Kind } from '../src/game/course'
@@ -312,6 +312,121 @@ test('旋回中に横並びの大型船が連鎖しても、船底で進路を�
       assert(ship.z > SHIPS.tanker.length)
     }
   }
+})
+
+test('警告灯は進路の近くにいる壊せない船だけに点き、加速して威力が足りると消える', () => {
+  const r = trial()
+  r.course.fill = () => {}
+  r.boat.throttle = 0.6
+  const speed = SHIPS.racer.speed
+  const ahead = r.course.spawn('racer', 0, 11, speed)
+  const aside = r.course.spawn('racer', 6, 11, speed)
+  const distant = r.course.spawn('tanker', 0, 90, SHIPS.tanker.speed)
+  r.step(dt, 0)
+  assert.deepEqual([ahead.warned, aside.warned, distant.warned], [true, false, false])
+  r.boat.throttle = 1
+  r.step(dt, 0)
+  assert(!ahead.warned)
+})
+
+test('警笛は大型船だけが鳴らし、続けては鳴らない', () => {
+  const r = trial()
+  r.course.fill = () => {}
+  const horns = () => r.events.filter((e) => e.type === 'sound' && e.cue === 'horn').length
+  r.boat.throttle = 0.6
+  r.course.spawn('racer', 0, 11, SHIPS.racer.speed)
+  r.step(dt, 0)
+  assert.equal(horns(), 0)
+  r.course.entities.length = 0
+  for (const x of [-1, 1]) r.course.spawn('tanker', x, 32, SHIPS.tanker.speed)
+  r.boat.throttle = 1
+  for (let i = 0; i < 20; i++) r.step(dt, 0)
+  assert.equal(horns(), 1)
+})
+
+test('大まくりは硬い相手ほど溜まり、弾かれるか間が空くと減る', () => {
+  const gain = (level: number) => {
+    const r = trial(level)
+    r.course.fill = () => {}
+    beforeContact(r, 'racer')
+    r.step(dt, 0)
+    assert.equal(r.flips, 1)
+    return r.charge
+  }
+  assert(gain(1) > gain(12) * 4)
+  const r = trial()
+  r.course.fill = () => {}
+  r.charge = 0.5
+  r.started = true
+  for (let t = 0; t < SURGE.patience - 0.1; t += dt) r.step(dt, 0)
+  assert.equal(r.charge, 0.5)
+  for (let i = 0; i < 60; i++) r.step(dt, 0)
+  assert(r.charge < 0.5)
+  const before = r.charge
+  beforeContact(r, 'tanker')
+  r.step(dt, 0)
+  assert.equal(r.bumps, 1)
+  assert(r.charge <= before - SURGE.bump)
+})
+
+test('準備完了のまま硬い船に当たると大まくりになり、燃料も速度も失わず突き破る', () => {
+  const r = trial()
+  r.course.fill = () => {}
+  r.charge = 1
+  // A target that breaks anyway does not spend it.
+  beforeContact(r, 'racer')
+  r.step(dt, 0)
+  assert.deepEqual([r.flips, r.surges], [1, 0])
+  assert(r.ready)
+  r.course.entities.length = 0
+  r.boat.shield = 0
+  beforeContact(r, 'tanker')
+  r.step(dt, 0)
+  assert.deepEqual([r.flips, r.surges, r.bumps, r.charge], [2, 1, 0, 0])
+  assert(r.boat.throttle >= 1)
+  r.course.entities.length = 0
+  const fuel = r.fuel
+  for (let i = 0; i < 120; i++) r.step(dt, 0)
+  assert.equal(r.fuel, fuel)
+  assert(Math.abs(r.boat.throttle - SURGE.speed) < 0.02)
+  // The bridge pier stays the one exception.
+  r.course.spawn('pier', r.boat.x, 1)
+  r.step(dt, 0)
+  assert.equal(r.bumps, 1)
+  for (let t = 0; t < SURGE.seconds; t += dt) r.step(dt, 0)
+  assert.equal(r.boat.surge, 0)
+  assert(r.boat.throttle < SURGE.speed)
+})
+
+test('すり抜けと、離して曲がった後の加速は小さく、重ねても上限で止まる', () => {
+  const r = trial()
+  r.course.fill = () => {}
+  const notes = () => r.events.flatMap((e) => (e.type === 'note' ? [e.label] : []))
+  r.boat.throttle = 1
+  r.course.spawn('racer', SHIPS.racer.width + 1.1, 1, SHIPS.racer.speed)
+  const cash = r.cash
+  let peak = 0
+  for (let i = 0; i < 90; i++) {
+    r.step(dt, 0)
+    peak = Math.max(peak, r.boat.throttle)
+  }
+  assert.deepEqual(notes(), ['すり抜け加速'])
+  assert(peak > 1.01 && peak < 1 + SLIP.near, String(peak))
+  for (let i = 0; i < 40; i++) r.step(dt, 1, false)
+  const slow = r.boat.throttle
+  r.step(dt, 0)
+  assert(notes().includes('旋回加速'))
+  assert(r.boat.throttle > slow + 0.05)
+  assert(r.cash.eq(cash))
+  for (let i = 0; i < 20; i++) r.boat.push(SLIP.near)
+  assert(r.boat.throttle <= 1 + SLIP.limit + 1e-9)
+  for (let i = 0; i < 60 * 5; i++) r.step(dt, 0)
+  assert(Math.abs(r.boat.throttle - 1) < 1e-6)
+  // Lifting off without turning earns nothing.
+  r.events.length = 0
+  for (let i = 0; i < 40; i++) r.step(dt, 0, false)
+  r.step(dt, 0)
+  assert.deepEqual(notes(), [])
 })
 
 test('大型船に弾かれると船体が重ならない', () => {

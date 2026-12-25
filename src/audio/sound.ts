@@ -4,8 +4,9 @@ import { clamp } from '../game/math'
 
 const BANKS = ['arcade', 'water', 'jackpot', 'summer'] as const
 type Bank = (typeof BANKS)[number]
-// The time slices reference original, locally bundled Sound recordings. No oscillators.
-const slices: Record<Cue, [Bank, number, number, number, number]> = {
+// The time slices reference original, locally bundled Sound recordings.
+// Only the ship's horn is synthesised, until there is a recording of one.
+const slices: Record<Exclude<Cue, 'horn'>, [Bank, number, number, number, number]> = {
   click: ['arcade', 1.089, 0.331, 0.42, 0.04],
   purchase: ['arcade', 2.043, 0.607, 0.39, 0.075],
   evolve: ['arcade', 5.423, 1.87, 0.63, 0.36],
@@ -143,7 +144,31 @@ export class Sound {
     if (hidden) void this.context?.suspend().catch(() => {})
     else if (this.context?.state === 'suspended') void this.context.resume().catch(() => {})
   }
+  /** Two low reeds a minor third apart, muffled by distance. */
+  private horn() {
+    const ctx = this.context
+    if (!ctx || !this.effects || this.settings.muteEffects || this.suspended) return
+    const now = ctx.currentTime
+    const gain = ctx.createGain(),
+      muffle = ctx.createBiquadFilter()
+    muffle.type = 'lowpass'
+    muffle.frequency.value = 720
+    gain.gain.setValueAtTime(0, now)
+    gain.gain.linearRampToValueAtTime(0.16, now + 0.09)
+    gain.gain.setValueAtTime(0.16, now + 0.75)
+    gain.gain.linearRampToValueAtTime(0, now + 1.05)
+    muffle.connect(gain).connect(this.effects)
+    for (const pitch of [147, 175]) {
+      const reed = ctx.createOscillator()
+      reed.type = 'sawtooth'
+      reed.frequency.value = pitch
+      reed.connect(muffle)
+      reed.start(now)
+      reed.stop(now + 1.1)
+    }
+  }
   play(cue: Cue) {
+    if (cue === 'horn') return this.horn()
     const [bank, offset, length, volume, interval] = slices[cue]
     const buffer = this.buffers[bank],
       ctx = this.context
