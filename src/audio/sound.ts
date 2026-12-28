@@ -215,7 +215,7 @@ export class Sound {
     )
     this.smooth(
       this.motor?.playbackRate,
-      0.621 + (0.24 + 0.166 * clamp(r.boat.thrust)) * throttle + r.power * 0.29 + haste * 0.2,
+      0.621 + (0.24 + 0.166 * clamp(r.boat.thrust)) * throttle + r.power * 0.29 + haste * 0.2 + r.rush * 0.35,
     )
     this.smooth(this.water?.playbackRate, 0.74 + throttle * 0.36 + haste * 0.22)
     this.smooth(

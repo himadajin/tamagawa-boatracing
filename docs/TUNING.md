@@ -97,6 +97,7 @@ http://localhost:5173/?stage=17&level=30&gear=ram
 | 伸びの速さ | [balance.ts](../src/game/balance.ts) の `ECONOMY` | 1走でレベルが約2倍になるか |
 | パーツの効果 | 同ファイルの `UPGRADES` と [economy.ts](../src/game/economy.ts) の `topSpeed`、`impact`、`capacity` | 強化した違いを次の1走で感じるか |
 | 速度の伸びとコースの流れ | 同ファイルの `RACE.gain`、`power`、`flow` と `MILESTONES` | 後半の強化でも速度計が目に見えて伸びるか。最速でも狙って曲がれるか |
+| 宇宙での加速 | 同ファイルの `SPACE` | 初めて宇宙を抜ける走が光速の数%で終わり、次の走で光速に届くか |
 | 1隻壊す重さ、弾かれる痛さ | 同ファイルの `COLLISION` と [collision.ts](../src/game/collision.ts) | 初回は全速でようやく1隻壊せるか |
 | 走行時間 | 同ファイルの `FUEL` と `COLLISION.lap` | 高いレベルでも1走が終わるか |
 | 大まくり | 同ファイルの `SURGE` | 1周目の序盤では出ず、後半の1走に数回か |
@@ -131,6 +132,8 @@ http://localhost:5173/?stage=17&level=30&gear=ram
 - コースの流れは `RACE.flow`（1,100 km/h）に近づく。操舵、衝突、燃料、配置はこちらで計算し、`Boat.speed` と `Race.flow` に入る。
 - 速度計は `Race.speed`、走行距離は `Race.travelled`。どちらもコースの値に `Stats.scale` を掛けたもの。
 - 速さの演出は `Race.haste` で決まる。300 km/hで0、桁が1つ上がるごとに1増える。
+- 宇宙では、表示速度に `10^Race.warp` を掛ける。`warp` は毎秒 `0.038 × Lv^0.25` 増え、弾かれると1減る。1桁上がる時間はLv.70で約9秒、Lv.1,000で約5秒、Lv.16,000で約2秒。
+- 宇宙の最高速は光速の `3% × (Lv ÷ 70)^1.75` で、Lv.520ほどで光速に届くようになる。値は `SPACE` にある。
 - 燃料は初期60リットル。容量は対数で伸びるので、Lv.100でも約167リットルにとどまる。
 - 燃料は、全速で進むはずだった距離に応じて減る。壊すと相手に応じて増え、連鎖で壊した分は半分になる。
 - 水域の硬さは `tough`、周回の硬さは `COLLISION.lap` で決まる。2周目は14倍、3周目からは1周ごとに45倍になる。

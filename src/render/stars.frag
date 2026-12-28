@@ -4,6 +4,7 @@ uniform vec3 galactic;
 uniform vec4 spiral;
 uniform vec4 visits;
 uniform bool economy;
+uniform float beta;
 uniform mat3 equator,localGroup;
 uniform vec3 galaxyPole;
 uniform sampler2D stellarMap;
@@ -57,7 +58,19 @@ vec3 resolvedStars(vec3 equatorial,float pixel){
  float power=radius2/sigma2;
  return hue*signal*(spot+max(.0,wings))*.847*power;
 }
-vec3 starfield(vec3 d,float pixel){
+vec3 starfield(vec3 seen,float pixel){
+ // Aberration. Close to the speed of light the stars crowd together ahead,
+ // where they also turn bluer and brighter. Behind, they redden and fade.
+ float b=min(beta,.88);
+ float ahead=-seen.z;
+ float doppler=sqrt(1.-b*b)/(1.-b*ahead);
+ vec3 d=seen;
+ if(b>.01){
+   float along=(ahead-b)/(1.-b*ahead);
+   d=vec3(seen.xy*sqrt(max(0.,1.-along*along)/max(1e-6,1.-ahead*ahead)),-along);
+   // The same star covers a smaller part of the squeezed sky.
+   pixel*=clamp(doppler,.4,2.5);
+ }
  vec2 coord=vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.)));
  vec3 nearSky=equator*d;
  vec3 remote=localGroup*d;
@@ -99,7 +112,10 @@ vec3 starfield(vec3 d,float pixel){
  vec3 points=stars(coord,87.,pixel,.868)*(catalog>0.?.31:1.);
  if(!economy)points+=stars(coord,231.,pixel,.966-.119*glow)*(.045+.169*glow);
  if(!economy)points+=stars(coord,419.,pixel,.771)*(.041+.083*glow);
- return background+observed+points*(.9-.78*dust)*(.62+glow*dark*4.6);
+ vec3 light=background+observed+points*(.9-.78*dust)*(.62+glow*dark*4.6);
+ if(b<=.01)return light;
+ float shift=clamp(log2(doppler),-1.6,1.6);
+ return light*exp2(shift*vec3(.3,.95,1.7));
 }
 
 vec3 andromeda(vec3 d){

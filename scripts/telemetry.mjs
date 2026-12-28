@@ -13,19 +13,22 @@ export async function checkTelemetry(page, size, shot) {
     g.redraw = false
     g.sound.visibility(true)
     window.telemetryCase = async (code) => {
-      // Real speeds stay below four digits, prizes and distances do not.
-      const [index, lap, cash, throttle, enter] = [
+      const [index, lap, cash, throttle, enter, warp = 0] = [
         [0, 1, '1.343e25', 1, false],
         [13, 3, '9990000000000000', 1.4, false],
         [16, 0, '1.98e16', 1, true],
         [18, 1, '2.47e6157926', 1.4, true],
         [13, 11, '9.569e29', 0.3, false],
+        // At the speed of light, with an odometer to match.
+        [18, 1, '9.569e29', 1, false, 9],
       ][code]
       const r = (g.run = new Race(g.save.levels, 10))
       r.flow = LAP_LENGTH * lap + STAGES.slice(0, index).reduce((s, k) => s + k.length, 0) + 37
       r.place = locate(r.flow)
       r.boat.throttle = throttle
       r.boat.speed = r.pace * throttle
+      r.warp = warp
+      r.travelled = r.flow * 10 ** warp
       r.cash = new D(cash)
       r.events.length = 0
       if (enter)
@@ -49,6 +52,8 @@ export async function checkTelemetry(page, size, shot) {
         ['#area', '.speed'],
         ['#earnings', '.speed'],
         ['.speed', '.readouts .tool'],
+        ['#earnings', '#light'],
+        ['#light', '.readouts .tool'],
         ['.fuel span', '.fuel b'],
       ]) {
         const a = rect(left),
@@ -70,7 +75,7 @@ export async function checkTelemetry(page, size, shot) {
     [844, 390],
   ]) {
     await size(w, h)
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 6; i++) {
       const errors = await page.evaluate((i) => window.telemetryCase(i), i)
       if (errors.length) issues.push([w, i, errors])
       if (w === 320 || w === 390 || errors.length) await shot('telemetry-' + w + '-' + i)

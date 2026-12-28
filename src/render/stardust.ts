@@ -29,7 +29,7 @@ float within(float z){return step(gap.x,-z)*step(-z,gap.y);}`
 
 const moteVertex = `
 attribute vec4 seed;
-uniform float speed,focal;
+uniform float speed,focal,rush;
 uniform vec2 screen;
 varying vec4 vColor;
 varying vec3 vShape;
@@ -46,7 +46,7 @@ void main(){
  float grade=seed.w*seed.w*seed.w;
  float radius=mix(.006,.03,grade);
  // An open shutter, like a film camera.
- vec3 q=p-vec3(0.,0.,min(speed,95.)*.0105);
+ vec3 q=p-vec3(0.,0.,min(speed,95.)*.0105*(1.+13.*rush*rush));
  vec4 a=modelViewMatrix*vec4(p,1.),b=modelViewMatrix*vec4(q,1.);
  float z=-a.z;
  // Keep the air in front of the driver clear.
@@ -74,7 +74,7 @@ void main(){
  float cover=min(1.,(own*own+.4*limit*limit)/(wide*wide)*(wide*7./(wide*7.+extent))*mix(8.4,3.1,smoothstep(8.,34.,z)));
  // Sooty grains stand out against a planet, icy ones against the night.
  float pale=fract(seed.w*53.9+seed.y*7.7);
- vColor=vec4(lit(p)*(pale<.36?.1:1.+1.1*pale),cover*exists);
+ vColor=vec4(mix(lit(p)*(pale<.36?.1:1.+1.1*pale),vec3(.75,1.15,1.9),.75*rush*rush),cover*exists*(1.+2.*rush));
 }`
 const moteFragment = `
 varying vec4 vColor;
@@ -180,6 +180,7 @@ export class Stardust {
   private uniforms = {
     travel: { value: 0 },
     speed: { value: 0 },
+    rush: { value: 0 },
     density: { value: 0 },
     strength: { value: 0 },
     boatX: { value: 0 },
@@ -228,6 +229,7 @@ export class Stardust {
     width: number,
     height: number,
     low: boolean,
+    reduced: boolean,
     sea: WakeField,
     sunlight: T.Color,
     direction: T.Vector3,
@@ -248,6 +250,7 @@ export class Stardust {
     // Keep the phase small, so single precision suffices after many laps.
     u.travel.value = run.flow % (period * 3)
     u.speed.value = run.boat.speed
+    u.rush.value = reduced ? 0 : run.rush
     u.boatX.value = run.boat.x
     u.focal.value = height * 0.5 * camera.projectionMatrix.elements[5]
     u.screen.value.set(width, height)

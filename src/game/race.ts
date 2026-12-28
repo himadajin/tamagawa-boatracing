@@ -1,5 +1,5 @@
 import { charging, overall, reward, type Fitted } from './gear'
-import { COLLISION, ECONOMY, FUEL, MILESTONES, RACE, SLIP, SURGE, type Levels } from './balance'
+import { COLLISION, ECONOMY, FUEL, MILESTONES, RACE, SLIP, SPACE, SURGE, type Levels } from './balance'
 import { Boat } from './boat'
 import {
   chainContact,
@@ -27,7 +27,7 @@ import {
 } from './course'
 import { capabilities, D, type Stats } from './economy'
 import { clamp } from './math'
-import { afloat, locate, ordinal, toughness, type Place } from './stages'
+import { afloat, dryPassage, locate, ordinal, toughness, type Place } from './stages'
 
 export type Finish = 'fuel' | 'return' | 'recovered'
 export type Cue =
@@ -96,7 +96,11 @@ export class Race {
   /** Progress towards the finishing move, from 0 to 1. At 1 it waits for a hard target. */
   charge = 0
   surges = 0
+  /** Powers of ten gained in space on top of the speed that the engine alone reaches. */
+  warp = 0
+  private returning = false
   private milestone = 0
+  private spaceMilestone = 0
   private quiet = 0
   private turning = 0
   private hornAt = -9
@@ -127,7 +131,15 @@ export class Race {
 
   /** Current speed in km/h, exactly as shown on the speedometer. */
   get speed() {
-    return this.boat.speed * 3.6 * this.stats.scale
+    return Math.min(SPACE.light, this.boat.speed * 3.6 * this.stats.scale * 10 ** this.warp)
+  }
+  /** Current speed as a share of the speed of light. */
+  get light() {
+    return this.speed / SPACE.light
+  }
+  /** Strength of the effects near the speed of light. 0 up to 100,000 km/h, then rising with every digit to 1. */
+  get rush() {
+    return clamp(Math.log10(this.speed / 1e5) / Math.log10(SPACE.light / 1e5))
   }
   /** Powers of ten above 300 km/h. The course stops getting faster, so effects have to show the rest. */
   get haste() {
@@ -442,6 +454,7 @@ export class Race {
     const kept = major ? 0.32 : 0.32 + 0.18 * clamp(ratio)
     b.throttle = Math.max(Math.min(b.throttle, COLLISION.minimum), b.throttle * kept)
     b.boost = 0
+    this.warp = Math.max(0, this.warp - SPACE.bump)
     this.cue('bump')
     this.burst('foam', b.x, 0, 29)
     this.events.push({ type: 'bump', strength: major ? 0.9 : 0.61 })
@@ -543,6 +556,7 @@ export class Race {
 
   /** Announce a speed once per run. A boat that cruises beyond the next one as well skips it. */
   private announce() {
+    if (this.afloat < 0.5) return this.announceSpace()
     while (this.speed >= (MILESTONES[this.milestone]?.speed ?? Infinity)) {
       const { speed, title, line } = MILESTONES[this.milestone++]
       if (this.stats.top >= (MILESTONES[this.milestone]?.speed ?? Infinity)) continue
@@ -553,6 +567,38 @@ export class Race {
       this.cue('boom')
       this.events.push({ type: 'bump', strength: 0.4 })
     }
+  }
+
+  private announceSpace() {
+    const { milestones } = SPACE
+    while (this.speed >= (milestones[this.spaceMilestone]?.speed ?? Infinity)) {
+      const { title, line } = milestones[this.spaceMilestone++]
+      const last = this.spaceMilestone === milestones.length
+      this.message(title, line, last ? 5 : 3)
+      this.burst('turbo')
+      if (!last) continue
+      this.burst('wave')
+      this.cue('evolve')
+      this.events.push({ type: 'bump', strength: 0.5 })
+    }
+  }
+  /** Without water to push through, the speed multiplies until it reaches that of light.
+   * Only the speedometer knows. The course and everything on it keep their pace. */
+  private ascend(dt: number, powered: boolean) {
+    const { from, to } = dryPassage(this.flow)
+    if (from > 0 || to <= 0) {
+      this.warp = 0
+      this.returning = false
+      return
+    }
+    if (powered) this.warp += this.stats.ascent * this.boat.thrust * dt
+    else if (this.drifting) this.warp *= Math.exp(-SPACE.fade * dt)
+    const { reentry, digits } = SPACE
+    this.warp = Math.min(this.warp, Math.log10(this.stats.ceiling / this.stats.top), (digits * to) / reentry)
+    if (to > reentry || this.returning) return
+    this.returning = true
+    this.message('大気圏に再突入', '地上の速度に戻ります。', 4)
+    this.burst('turbo')
   }
 
   /** Turning with the throttle closed pays back part of the lost speed when it opens again. */
@@ -594,7 +640,8 @@ export class Race {
     }
     const before = ordinal(this.place)
     this.flow += travel
-    this.travelled += travel * this.stats.scale
+    this.ascend(dt, powered)
+    this.travelled += (this.speed / 3.6) * dt
     this.place = locate(this.flow)
     if (ordinal(this.place) !== before) this.enter()
     this.peak = Math.max(this.peak, this.speed)

@@ -1,5 +1,15 @@
 import { Decimal } from 'decimal.js'
-import { EVOLUTIONS, ECONOMY, FUEL, PART_DATA, RACE, UPGRADES, type Levels, type Part } from './balance'
+import {
+  EVOLUTIONS,
+  ECONOMY,
+  FUEL,
+  PART_DATA,
+  RACE,
+  SPACE,
+  UPGRADES,
+  type Levels,
+  type Part,
+} from './balance'
 
 Decimal.set({ precision: 36, rounding: Decimal.ROUND_HALF_UP })
 export { Decimal as D }
@@ -176,6 +186,10 @@ export function capabilities(levels: Levels) {
     cruise,
     /** Metres on the odometer for every metre of the course. */
     scale: max / 3.6 / cruise,
+    /** Powers of ten by which the speedometer rises per second in space. */
+    ascent: SPACE.ascent * motor ** SPACE.power,
+    /** Highest speed in space in km/h. */
+    ceiling: SPACE.light * Math.min(1, SPACE.stall * (motor / 70) ** SPACE.steep),
     strength: impact(hull),
     /** Fuel capacity in litres. */
     tank: capacity(tank),
