@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { EVOLUTIONS, PARTS, evenLevels, initialLevels } from '../src/game/balance'
+import { EVOLUTIONS, PARTS, RACE, evenLevels, initialLevels } from '../src/game/balance'
 import {
   D,
   affordable,
@@ -97,13 +97,14 @@ test('レベルの整数精度を超えるような巨大な所持金でも一�
   assert.equal(buy('motor', sale.levels, sale.cash, 'max'), null)
 })
 
-test('巡航速度は60 km/hから始まり、強化のたびに伸びて600 km/hを超えない', () => {
+test('速度計は60 km/hから際限なく伸び、コースの流れは1,100 km/hを超えない', () => {
   assert.equal(topSpeed(1), 60)
   for (const l of [1, 10, 25, 100, 500, 5000, 50000, 500000]) {
     const stats = capabilities(evenLevels(l))
     assert(Object.values(stats).every(Number.isFinite))
-    assert(topSpeed(l + 1) > topSpeed(l) && topSpeed(l) < 600)
-    assert(Math.abs(stats.cruise * 3.6 - topSpeed(l)) < 1e-9)
+    assert(topSpeed(l + 1) > topSpeed(l))
+    assert(stats.cruise * 3.6 <= Math.min(topSpeed(l), RACE.flow))
+    assert(Math.abs(stats.cruise * stats.scale * 3.6 - topSpeed(l)) < 1e-6)
     const cost = price('motor', l, 184)
     assert.equal(affordable('motor', l, cost), 184)
     assert(cost.isFinite() && cost.isPositive())

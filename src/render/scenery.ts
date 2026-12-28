@@ -159,7 +159,8 @@ export class Scenery {
     const start = Math.round(flow - p.offset),
       end = start + p.stage.length
     this.reserve(start, p.stage.id)
-    if (end - flow < 561) this.reserve(end, p.next.id)
+    // A fast boat covers this in about three seconds, which the frames in between need to build it.
+    if (end - flow < 1100) this.reserve(end, p.next.id)
     // A 480 m canal leaves only 32 m between its entrance and the first
     // visible portion of the next skyline. Start building in the previous
     // waterway so that the 448 m reveal never forces a synchronous city build.

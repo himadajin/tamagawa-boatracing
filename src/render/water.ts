@@ -467,7 +467,9 @@ export class WaterWorld {
     streetLighting(u.solar.value, u.lightColor.value, this.ambient.intensity)
     u.illumination.value = clamp(this.ambient.intensity * 0.96, 0.18, 1.2)
     this.grade.mist.value = mistDensity(place)
-    this.grade.motion.value = reduced ? 0 : clamp(((boat?.speed ?? 0) - 17) / 52)
+    this.grade.motion.value = reduced
+      ? 0
+      : clamp(((boat?.speed ?? 0) - 17) / 52) + 1.9 * Math.min(1.7, run?.haste ?? 0)
     this.grade.grade.value = 0.79 + u.space.value * 0.14
     this.grade.exposure.value = 0.91 + u.space.value * 0.14
   }

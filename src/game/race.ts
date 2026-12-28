@@ -1,5 +1,5 @@
 import { charging, overall, reward, type Fitted } from './gear'
-import { COLLISION, ECONOMY, FUEL, RACE, SLIP, SURGE, type Levels } from './balance'
+import { COLLISION, ECONOMY, FUEL, MILESTONES, RACE, SLIP, SURGE, type Levels } from './balance'
 import { Boat } from './boat'
 import {
   chainContact,
@@ -70,14 +70,16 @@ export class Race {
   readonly boat = new Boat()
   readonly course: Course
   readonly stats: Stats
-  /** Cruising speed in m/s. */
+  /** Speed along the course when cruising, in m/s. */
   readonly pace: number
   /** How far ahead obstacles are placed, in metres. */
   readonly sight: number
   readonly events: GameEvent[] = []
   elapsed = 0
-  /** Distance travelled in metres. */
+  /** Position along the course in metres. Everything on it is placed and drawn by this. */
   flow = 0
+  /** Distance on the odometer in metres, which follows the speedometer. */
+  travelled = 0
   place: Place = locate(0)
   peak = 0
   cash = new D(loot.starting)
@@ -94,6 +96,7 @@ export class Race {
   /** Progress towards the finishing move, from 0 to 1. At 1 it waits for a hard target. */
   charge = 0
   surges = 0
+  private milestone = 0
   private quiet = 0
   private turning = 0
   private hornAt = -9
@@ -112,7 +115,7 @@ export class Race {
     this.fuel = this.stats.tank
     this.sight = clamp(this.pace * RACE.sightSeconds, RACE.sight, RACE.maxSight)
     this.course = new Course(seed)
-    this.flow = start
+    this.flow = this.travelled = start
     this.place = locate(start)
     this.course.fill(start, this.sight)
     if (start) {
@@ -124,7 +127,11 @@ export class Race {
 
   /** Current speed in km/h, exactly as shown on the speedometer. */
   get speed() {
-    return this.boat.speed * 3.6
+    return this.boat.speed * 3.6 * this.stats.scale
+  }
+  /** Powers of ten above 300 km/h. The course stops getting faster, so effects have to show the rest. */
+  get haste() {
+    return Math.max(0, Math.log10(this.speed / 300))
   }
   get power() {
     return clamp(this.stats.energy + Math.max(0, this.boat.throttle - 1) * 0.7)
@@ -150,7 +157,7 @@ export class Race {
   result(reason: Finish = this.end ?? 'return'): Result {
     return {
       cash: this.cash,
-      distance: new D(this.flow),
+      distance: new D(this.travelled),
       speed: new D(Math.round(this.peak)),
       flips: this.flips,
       chain: this.chain,
@@ -254,7 +261,8 @@ export class Race {
       e.strike = clamp(b.x + clamp(0.19 * b.vx, -half, half) - e.x, -half, half)
       e.x0 = e.x
       e.vx = (Math.sign(-e.strike) || (e.id % 2 ? -1 : 1)) * (5.4 + (e.id % 4) * 1.04)
-      e.flySpeed = b.speed * 0.95 + 16
+      // Beyond 1,000 km/h a share of the speed alone would let the hull fall back onto the player.
+      e.flySpeed = Math.max(b.speed * 0.95 + 16, b.speed + 8.5)
     }
     this.refuel(data.fuel * (chain > 1 ? FUEL.chained : 1))
     const label =
@@ -357,7 +365,8 @@ export class Race {
     const b = this.boat
     e.passed = true
     // A fast boat covers metres within one step. Launch the wreck from the bow.
-    if (ratio < Infinity) e.z = Math.max(e.z, SHIPS[e.kind as Obstacle].length * 0.5 + 0.6)
+    const { length } = SHIPS[e.kind as Obstacle]
+    if (ratio < Infinity) e.z = Math.max(e.z, length * 0.5 + 0.6, length - 1.5)
     const cost = hardness(e, ordinal(this.place))
     const surplus = Math.max(free ? 2 * cost : 0, ratio < Infinity ? (ratio - 1) * cost : 0)
     if (free) this.events.push({ type: 'bump', strength: 0.45, hold: cost > 3 ? 0.06 : 0 })
@@ -532,6 +541,20 @@ export class Race {
     }
   }
 
+  /** Announce a speed once per run. A boat that cruises beyond the next one as well skips it. */
+  private announce() {
+    while (this.speed >= (MILESTONES[this.milestone]?.speed ?? Infinity)) {
+      const { speed, title, line } = MILESTONES[this.milestone++]
+      if (this.stats.top >= (MILESTONES[this.milestone]?.speed ?? Infinity)) continue
+      this.message(title, line, 3)
+      this.burst('turbo')
+      if (speed < 1000) continue
+      this.burst('wave')
+      this.cue('boom')
+      this.events.push({ type: 'bump', strength: 0.4 })
+    }
+  }
+
   /** Turning with the throttle closed pays back part of the lost speed when it opens again. */
   private turn(dt: number, input: number, gas: boolean) {
     const b = this.boat
@@ -571,9 +594,11 @@ export class Race {
     }
     const before = ordinal(this.place)
     this.flow += travel
+    this.travelled += travel * this.stats.scale
     this.place = locate(this.flow)
     if (ordinal(this.place) !== before) this.enter()
     this.peak = Math.max(this.peak, this.speed)
+    this.announce()
     this.course.fill(this.flow, this.sight)
     if (this.course.special) {
       this.message(this.course.special)

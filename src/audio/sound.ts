@@ -208,20 +208,23 @@ export class Sound {
       this.active = true
     }
     const throttle = clamp(r.boat.throttle, 0, 2.16)
+    const haste = Math.min(2, r.haste)
     this.smooth(
       this.rumble?.gain,
       0.96 * (r.drifting ? clamp(r.boat.thrust) : 0.3 + 0.7 * clamp(r.boat.thrust)),
     )
     this.smooth(
       this.motor?.playbackRate,
-      0.621 + (0.24 + 0.166 * clamp(r.boat.thrust)) * throttle + r.power * 0.29,
+      0.621 + (0.24 + 0.166 * clamp(r.boat.thrust)) * throttle + r.power * 0.29 + haste * 0.2,
     )
-    this.smooth(this.water?.playbackRate, 0.74 + throttle * 0.36)
+    this.smooth(this.water?.playbackRate, 0.74 + throttle * 0.36 + haste * 0.22)
     this.smooth(
       this.hiss?.gain,
       r.boat.air
         ? 0.071
-        : clamp(throttle * 1.6) * (1.06 + 0.51 * Math.abs(r.boat.steer) + r.power * 0.44) * r.afloat,
+        : clamp(throttle * 1.6) *
+            (1.06 + 0.51 * Math.abs(r.boat.steer) + r.power * 0.44 + haste * 0.5) *
+            r.afloat,
     )
     this.muffled = r.afloat < 0.5
     for (const e of r.events) if (e.type === 'sound') this.play(e.cue)

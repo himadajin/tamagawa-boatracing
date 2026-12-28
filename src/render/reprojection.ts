@@ -83,7 +83,7 @@ export class Reprojection {
       return
     }
     const delta = flow - this.distance
-    u.accumulate.value = delta >= 0 && delta < 3.4 && time > this.start && time - this.start < 0.09
+    u.accumulate.value = delta >= 0 && delta < 7.5 && time > this.start && time - this.start < 0.09
     if (u.accumulate.value) previousClip(u.restore.value, this.previous, camera, delta)
     this.distance = flow
     this.start = time

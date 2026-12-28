@@ -249,7 +249,7 @@ export class Hud {
     this.shown = r.cash.sub(this.shown).lt(10) ? r.cash : this.shown.add(r.cash.sub(this.shown).mul(0.535))
     number(ui.earnings, this.shown.round())
     number(ui.speed, Math.round(r.speed))
-    const travelled = distance(new D(r.flow))
+    const travelled = distance(new D(r.travelled))
     write(ui.distance, travelled)
     ui.distance.style.setProperty('--distance-scale', fit(travelled, 10).replace('em', ''))
     // The field waits for the player, so the first line stays until the throttle opens.

@@ -1,7 +1,7 @@
 import { approach, clamp, mix, smooth } from './math'
 import { current, type Place } from './stages'
 import type { Stats } from './economy'
-import { FUEL, RACE, SLIP, SURGE, THROTTLE } from './balance'
+import { FUEL, JUMP, RACE, SLIP, SURGE, THROTTLE } from './balance'
 
 /** The hull is heavy at first, pulls hardest once it planes, and eases off near its top speed. */
 const pull = (u: number) => (0.3 + 0.7 * smooth(u / 0.42)) * clamp((1 - u) / 0.6)
@@ -16,7 +16,7 @@ export class Boat {
   steer = 0
   /** Share of the cruising speed. Exceeds 1 while a boost gate is active. */
   throttle = 0
-  /** Real speed in m/s. */
+  /** Speed along the course in m/s. The speedometer may show more, see Race.speed. */
   speed = 0
   /** Engine output from 0 (stopped) to 1. Spools down when the throttle closes or the tank is empty. */
   thrust = 1
@@ -42,8 +42,10 @@ export class Boat {
   }
 
   launch(big = false) {
-    this.air = this.airTime = big ? 2.3 : 1.36
-    this.launchHeight = big ? 7 : 2.85
+    const { seconds, height, reach } = big ? JUMP.big : JUMP.small
+    // A fast boat must not fly over a whole waterway.
+    this.air = this.airTime = Math.min(seconds, reach / Math.max(1, this.speed))
+    this.launchHeight = height
   }
 
   update(dt: number, input: number, place: Place, stats: Stats, time: number, powered: boolean) {
