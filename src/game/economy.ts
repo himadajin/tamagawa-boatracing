@@ -1,5 +1,15 @@
 import { Decimal } from 'decimal.js'
-import { EVOLUTIONS, ECONOMY, FUEL, PART_DATA, RACE, UPGRADES, type Levels, type Part } from './balance'
+import {
+  EVOLUTIONS,
+  ECONOMY,
+  FUEL,
+  PART_DATA,
+  RACE,
+  SPACE,
+  UPGRADES,
+  type Levels,
+  type Part,
+} from './balance'
 
 Decimal.set({ precision: 36, rounding: Decimal.ROUND_HALF_UP })
 export { Decimal as D }
@@ -107,9 +117,13 @@ export function buy(part: Part, levels: Levels, cash: Decimal, batch: Batch) {
   if (!quote.canBuy) return null
   return { ...quote, cash: cash.sub(quote.cost), levels: { ...levels, [part]: quote.to } }
 }
-/** Cruising speed in km/h. Every level adds a little, approaching an asymptote. */
+/** Cruising speed on the speedometer in km/h. It keeps growing without a limit. */
 export function topSpeed(l: number) {
-  return RACE.speed + ((RACE.distantSpeed - RACE.speed) * (l - 1)) / (l - 1 + RACE.speedHalf)
+  return RACE.speed + RACE.gain * (l ** RACE.power - 1)
+}
+/** Speed in km/h at which the course passes while the speedometer shows `shown`. */
+export function flowSpeed(shown: number) {
+  return shown / (1 + (shown / RACE.flow) ** RACE.parting) ** (1 / RACE.parting)
 }
 export function spoolUp(level: number) {
   const { spoolUp, quickest, gain } = UPGRADES.motor
@@ -161,18 +175,28 @@ export function performanceChange(part: Part, level: number, to: number) {
 export function capabilities(levels: Levels) {
   const { motor, hull, rudder, tank } = levels
   const max = topSpeed(motor)
+  // Collisions, fuel and steering follow the course, never the speedometer.
+  const cruise = flowSpeed(max) / 3.6
   const turn = handling(rudder)
   const { shockLevel, wakeLevel } = UPGRADES.hull
   return {
-    /** Cruising speed in m/s. */
-    cruise: max / 3.6,
+    /** Cruising speed on the speedometer in km/h. */
+    top: max,
+    /** Speed at which the course passes when cruising, in m/s. */
+    cruise,
+    /** Metres on the odometer for every metre of the course. */
+    scale: max / 3.6 / cruise,
+    /** Powers of ten by which the speedometer rises per second in space. */
+    ascent: SPACE.ascent * motor ** SPACE.power,
+    /** Highest speed in space in km/h. */
+    ceiling: SPACE.light * Math.min(1, SPACE.stall * (motor / 70) ** SPACE.steep),
     strength: impact(hull),
     /** Fuel capacity in litres. */
     tank: capacity(tank),
     /** Litres lost when an obstacle repels the boat. */
-    spill: FUEL.bump * Math.sqrt(max / RACE.speed),
+    spill: FUEL.bump * Math.sqrt((cruise * 3.6) / RACE.speed),
     /** Litres per second with the throttle open. */
-    burn: (max / 3.6) * FUEL.perMetre,
+    burn: cruise * FUEL.perMetre,
     turn,
     /** Seconds to nearly full speed. */
     spoolUp: spoolUp(motor),
@@ -180,7 +204,8 @@ export function capabilities(levels: Levels) {
     lateral: 10 + (turn - 1) * UPGRADES.rudder.lateral,
     shock: hull >= shockLevel ? 3.4 + Math.sqrt(hull - shockLevel) * 0.75 : 0,
     wake: hull >= wakeLevel ? 1.6 + Math.sqrt(hull - wakeLevel) * 0.55 : 0,
-    energy: ((max - RACE.speed) / (RACE.distantSpeed - RACE.speed)) ** 0.6,
+    /** Strength of the engine sound and spray, full at 600 km/h. */
+    energy: Math.min(1, (max - RACE.speed) / 540) ** 0.6,
   }
 }
 export type Stats = ReturnType<typeof capabilities>

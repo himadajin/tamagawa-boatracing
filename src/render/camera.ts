@@ -78,6 +78,9 @@ export class ChaseCam {
       mix(53, 46 + 7 * space, wide) +
       fast * 2.5 +
       7 * clamp((r.boat.speed - 30) / 150) +
+      // The course no longer passes any faster, but the lens keeps widening with the speedometer.
+      6 * Math.min(1.7, r.haste) +
+      9 * r.rush +
       5 * smooth(Math.min(r.boat.surge, SURGE.seconds - r.boat.surge) * 2.5) * Number(r.boat.surge > 0)
     this.offset(0.5, 0.5 + space * (0.084 + 0.013 * wide))
   }

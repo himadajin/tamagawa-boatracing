@@ -300,6 +300,7 @@ export class GameRenderer {
         width,
         height,
         this.low,
+        reduced,
         this.world.field,
         this.world.sunlight,
         this.world.sunDirection,

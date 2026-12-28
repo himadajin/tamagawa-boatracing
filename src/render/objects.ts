@@ -231,7 +231,8 @@ export class Traffic {
     const nearHull = low ? 17 : Math.max(31, focal * 0.032)
     const cockpit = low ? 0 : Math.max(10, focal * 0.0107)
     // New hulls are provisioned between the placement and the render limit.
-    const horizon = (r.sight - 37) * (low ? 0.67 : 1)
+    // Haze hides small hulls long before the furthest ones that a fast boat needs to have placed.
+    const horizon = (Math.min(r.sight, 700) - 37) * (low ? 0.67 : 1)
     let provisioned = false
     for (const e of r.course.entities) {
       const k = e.kind,

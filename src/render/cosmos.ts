@@ -28,6 +28,8 @@ export class Cosmos {
     space: { value: 0 },
     geodata: { value: 0 },
     economy: { value: false },
+    /** Speed towards the horizon as a share of the speed of light. */
+    beta: { value: 0 },
   }
   ready?: Promise<unknown>
   constructor(

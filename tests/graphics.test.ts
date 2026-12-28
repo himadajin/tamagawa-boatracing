@@ -680,7 +680,7 @@ test('塵は宇宙だけに流れる', () => {
   const visible = (flow: number) => {
     const run = new Race(initialLevels(), 3, flow)
     sea.prepare(run.place, 0, run.flow, run, false)
-    dust.update(run, camera, 390, 844, false, sea, new Color(1, 1, 1), new Vector3(0, 1, 0))
+    dust.update(run, camera, 390, 844, false, false, sea, new Color(1, 1, 1), new Vector3(0, 1, 0))
     return dust.root.visible
   }
   assert.equal(visible(100), false)

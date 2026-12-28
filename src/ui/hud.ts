@@ -18,7 +18,7 @@ const hud = `
         <div class="readout money">${coin}<strong id="earnings">0</strong></div>
       </div>
     </div>
-    <div class="readout speed"><strong id="speed">0</strong><small>km/h</small></div>
+    <div class="readout speed"><strong id="speed">0</strong><small>km/h</small><em id="light" hidden></em></div>
     ${control('pause', '一時停止', 'pause')}
   </div>
   <div id="news" role="status"><i></i><b></b><span></span></div>
@@ -53,6 +53,9 @@ function number(el: HTMLElement, value: D | number) {
   write(el, s)
   el.style.fontSize = fit(s, 5.65)
 }
+
+/** Two digits are enough, and more could not be read while they change. */
+const percent = (share: number) => Number((share * 100).toPrecision(2)) + '%'
 
 const stageOf = (title: string) => STAGES.findIndex((s) => title.endsWith(s.name))
 type Bulletin = Extract<GameEvent, { type: 'message' }>
@@ -249,7 +252,9 @@ export class Hud {
     this.shown = r.cash.sub(this.shown).lt(10) ? r.cash : this.shown.add(r.cash.sub(this.shown).mul(0.535))
     number(ui.earnings, this.shown.round())
     number(ui.speed, Math.round(r.speed))
-    const travelled = distance(new D(r.flow))
+    ui.light.hidden = r.light < 0.001
+    if (!ui.light.hidden) write(ui.light, r.light >= 0.9995 ? '光速' : '光速の' + percent(r.light))
+    const travelled = distance(new D(r.travelled))
     write(ui.distance, travelled)
     ui.distance.style.setProperty('--distance-scale', fit(travelled, 10).replace('em', ''))
     // The field waits for the player, so the first line stays until the throttle opens.

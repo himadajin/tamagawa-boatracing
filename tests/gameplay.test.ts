@@ -1,7 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Boat } from '../src/game/boat'
-import { COLLISION, ECONOMY, FUEL, RACE, SLIP, SURGE, evenLevels, initialLevels } from '../src/game/balance'
+import {
+  COLLISION,
+  ECONOMY,
+  FUEL,
+  JUMP,
+  MILESTONES,
+  RACE,
+  SLIP,
+  SPACE,
+  SURGE,
+  evenLevels,
+  initialLevels,
+} from '../src/game/balance'
 import { capabilities, spoolUp } from '../src/game/economy'
 import { STAGES, LAP_LENGTH, locate, ordinal, toughness } from '../src/game/stages'
 import { entity, SHIPS, isObstacle, TILE, type Kind } from '../src/game/course'
@@ -309,7 +321,9 @@ test('旋回中に横並びの大型船が連鎖しても、船底で進路を�
     for (const ship of ships) {
       assert(ship.flight > 0.2)
       assert(Math.abs(ship.x - r.boat.x) > SHIPS.tanker.width + 1.1)
-      assert(ship.z > SHIPS.tanker.length)
+      // Hulls set off beside the route start wherever the step of the impact has taken them.
+      const beside = ship.chain > 1 ? r.boat.speed * dt : 0
+      assert(ship.z > SHIPS.tanker.length - beside)
     }
   }
 })
@@ -524,6 +538,102 @@ test('加速ゲートとジャンプ台が働き、着水の衝撃で周りを�
   assert(target.flight > 0)
 })
 
+test('速い艇のジャンプは水域を飛び越えない', () => {
+  for (const level of [1, 100, 100000]) {
+    const { boat, stats } = trial(level)
+    for (const [big, { height, reach }] of [
+      [false, JUMP.small],
+      [true, JUMP.big],
+    ] as const) {
+      boat.speed = stats.cruise * RACE.boostSpeed
+      boat.launch(big)
+      assert(boat.airTime * boat.speed <= reach + 1e-9)
+      assert.equal(boat.launchHeight, height)
+    }
+  }
+})
+
+test('速度の節目は1走に1度だけ知らせ、すぐ通り過ぎる節目は省く', () => {
+  const heard = (level: number) => {
+    const r = trial(level)
+    const titles: string[] = []
+    for (let i = 0; i < 1500; i++) {
+      r.course.entities.length = 0
+      r.fuel = 60
+      r.events.length = 0
+      r.step(dt, 0)
+      for (const e of r.events)
+        if (e.type === 'message' && MILESTONES.some((m) => m.title === e.title)) titles.push(e.title)
+    }
+    return titles
+  }
+  assert.deepEqual(heard(1), [])
+  assert.deepEqual(heard(400), ['音速突破'])
+  assert.deepEqual(heard(5000), ['音速の3倍'])
+})
+
+/** A clear run through space, from the lava to the racecourse. */
+function voyage(level: number, each: (r: Race, i: number) => void) {
+  const start = STAGES.slice(0, 16).reduce((sum, s) => sum + s.length, 0)
+  const r = new Race(evenLevels(level), 31, start)
+  for (let i = 0; i < 60 * 300 && !r.place.lap; i++) {
+    r.course.entities.length = 0
+    r.fuel = 60
+    r.events.length = 0
+    r.step(dt, 0)
+    each(r, i)
+  }
+  assert.equal(r.place.lap, 1)
+  return r
+}
+test('宇宙では加速し続け、弱い艇は光速の数%で止まり、強い艇は光速に届いて地上の速度で戻る', () => {
+  for (const [level, least, most] of [
+    [70, 0.01, 0.06],
+    [600, 1, 1],
+    [100000, 1, 1],
+  ]) {
+    let light = 0,
+      flow = 0,
+      arrivals = 0,
+      reentries = 0
+    const r = voyage(level, (r) => {
+      light = Math.max(light, r.light)
+      flow = Math.max(flow, r.boat.speed)
+      for (const e of r.events) {
+        if (e.type !== 'message') continue
+        arrivals += Number(e.title === '光速到達')
+        reentries += Number(e.title === '大気圏に再突入')
+      }
+    })
+    assert(light >= least * 0.999999 && light <= most, level + ': ' + light)
+    assert.equal(arrivals, Number(least === 1))
+    assert.equal(reentries, 1)
+    // The course itself never gets faster.
+    assert(flow <= r.pace * 1.0001)
+    assert.equal(r.warp, 0)
+    assert(Math.abs(r.speed - r.stats.top) < 1e-6 * r.stats.top)
+    assert(Number.isFinite(r.travelled))
+  }
+})
+test('宇宙で弾かれると速度が1桁落ち、アクセルを離しても桁は減らない', () => {
+  const start = STAGES.slice(0, 16).reduce((sum, s) => sum + s.length, 0)
+  const r = new Race({ ...evenLevels(1), motor: 600 }, 31, start + 300)
+  r.course.entities.length = 0
+  r.step(dt, 0)
+  r.boat.throttle = 1
+  r.warp = 3.5
+  r.step(dt, 0, false)
+  assert.equal(r.warp, 3.5)
+  beforeContact(r, 'tanker')
+  const strength = r.advantage(r.course.entities[0])
+  r.warp = 0
+  assert.equal(r.advantage(r.course.entities[0]), strength, 'the speedometer adds no force')
+  r.warp = 3.5
+  r.step(dt, 0, false)
+  assert.equal(r.bumps, 1)
+  assert(Math.abs(r.warp - (3.5 - SPACE.bump)) < 1e-9)
+})
+
 test('通り過ぎただけでは賞金も燃料も増えない', () => {
   const r = trial()
   const cash = r.cash
@@ -584,8 +694,10 @@ test('最高速に近い艇でも20水域を飛ばさず周回でき、オブジ
   assert.equal(r.place.stage.id, 'pool')
   assert.equal(r.place.lap, 1)
   assert(r.cash.isFinite())
-  assert(r.result().distance.eq(r.flow))
-  assert(r.peak < RACE.distantSpeed * RACE.boostSpeed)
+  // The odometer follows the speedometer, not the course.
+  assert(r.travelled > r.flow * r.stats.scale)
+  assert(r.result().distance.eq(r.travelled))
+  assert(r.boat.speed * 3.6 < RACE.flow * RACE.boostSpeed)
 })
 
 test('通過済みのゲートと桟橋が船尾に残っても報酬や判定を重複させない', () => {

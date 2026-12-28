@@ -186,6 +186,7 @@ export class WaterWorld {
   private q = new T.Vector4()
   private plane = new T.Plane()
   private frame = 0
+  private rush = 0
   private quality: Grade = 'medium'
   private floating = true
   private multisampling: number[] = []
@@ -422,6 +423,7 @@ export class WaterWorld {
     // The lava stays molten right up to the rim where it ends in space.
     u.lava.value = this.field.molten(place)
     this.cosmos.update(place, this.quality === 'low', this.quality === 'high' && this.skyWidth >= 3072)
+    this.cosmos.uniforms.beta.value = run && u.space.value > 0 ? run.light : 0
     // Spread the cost of the orbital sky program, its first draw and its
     // texture uploads across different parts of the approach to space.
     this.sky.material = place.index >= 12 ? this.planetarium : this.terrestrial
@@ -467,7 +469,10 @@ export class WaterWorld {
     streetLighting(u.solar.value, u.lightColor.value, this.ambient.intensity)
     u.illumination.value = clamp(this.ambient.intensity * 0.96, 0.18, 1.2)
     this.grade.mist.value = mistDensity(place)
-    this.grade.motion.value = reduced ? 0 : clamp(((boat?.speed ?? 0) - 17) / 52)
+    this.rush = reduced ? 0 : (run?.rush ?? 0)
+    this.grade.motion.value = reduced
+      ? 0
+      : clamp(((boat?.speed ?? 0) - 17) / 52) + 1.9 * Math.min(1.7, run?.haste ?? 0)
     this.grade.grade.value = 0.79 + u.space.value * 0.14
     this.grade.exposure.value = 0.91 + u.space.value * 0.14
   }
@@ -564,7 +569,7 @@ export class WaterWorld {
     foliageCoverage.value = this.hdr.samples > 1
     renderer.render(scene, camera)
     foliageCoverage.value = false
-    this.grade.glareGain.value = this.quality === 'low' ? 0 : 0.17 * u.space.value
+    this.grade.glareGain.value = this.quality === 'low' ? 0 : (0.17 + 0.16 * this.rush) * u.space.value
     if (this.grade.glareGain.value) this.bloom.render(renderer, this.hdr, this.ortho)
     this.reconstruction.present(
       renderer,

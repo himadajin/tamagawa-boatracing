@@ -97,17 +97,63 @@ export const ECONOMY = {
   },
 }
 export const RACE = {
-  distantSpeed: 600,
-  // Level at which half of the remaining distance to the asymptote is covered.
-  speedHalf: 20,
+  /** Speedometer reading of the first boat in km/h, and how it grows: speed + gain × (level^power − 1). */
   speed: 60,
+  gain: 107,
+  power: 0.42,
+  /** The course passes at the speed shown while the boat is slow, and approaches this limit in km/h.
+   * Any faster, and nobody could steer or even see the obstacles. */
+  flow: 1100,
+  /** How abruptly the two part. Higher values follow the speedometer for longer. */
+  parting: 4,
   boostDuration: 3.15,
   boostSpeed: 1.4,
   step: 1 / 60,
   // Placement distance. Faster boats see further ahead, for a similar reaction time.
   sight: 210,
-  maxSight: 420,
+  maxSight: 1040,
   sightSeconds: 3.4,
+}
+/** Speeds in km/h worth an announcement. */
+export const MILESTONES = [
+  { speed: 320, title: '時速320キロ', line: '続く艇が、もう見えません。' },
+  { speed: 900, title: '時速900キロ', line: '離陸した機体に並びました。' },
+  { speed: 1225, title: '音速突破', line: '実況が、1号艇に追いつきません。' },
+  { speed: 3675, title: '音速の3倍', line: '水しぶきも追いつきません。' },
+  { speed: 6125, title: '音速の5倍', line: '水面が、止まって見えます。' },
+  { speed: 12250, title: '音速の10倍', line: '地上では、もう狭くなってきました。' },
+]
+/** Nothing slows a boat in space. While the throttle is open, its speed on the speedometer keeps multiplying. */
+export const SPACE = {
+  /** Speed of light in km/h. */
+  light: 1079252848.8,
+  /** Powers of ten gained per second: ascent × motor level^power. */
+  ascent: 0.038,
+  power: 0.25,
+  /** The closer to the speed of light, the heavier the boat. A weak motor stalls at this share of it,
+   * which rises with (level / 70)^steep. The first visit ends at a few percent, later ones get there. */
+  stall: 0.03,
+  steep: 1.75,
+  /** Powers of ten lost when an obstacle repels the boat. */
+  bump: 1,
+  /** Share of them lost per second without fuel. */
+  fade: 1.2,
+  /** Metres before the water returns over which the boat slows down again, and the powers of ten left at their start. */
+  reentry: 420,
+  digits: 8,
+  milestones: [
+    { speed: 28400, title: '第一宇宙速度', line: 'このまま地球を回り続けられます。' },
+    { speed: 60100, title: '第三宇宙速度', line: '太陽の重力を振り切りました。' },
+    { speed: 1079252.8, title: '光速の0.1%', line: '月まで、20分ほどで着きます。' },
+    { speed: 10792528, title: '光速の1%', line: '塵が、線になって流れます。' },
+    { speed: 107925284, title: '光速の10%', line: '前の星が、青く見えてきました。' },
+    { speed: 1079252848, title: '光速到達', line: 'ただいま場内時計が止まっております。' },
+  ],
+}
+export const JUMP = {
+  small: { seconds: 1.36, height: 2.85, reach: 228 },
+  /** Over the brink of the falls. */
+  big: { seconds: 2.3, height: 7, reach: 384 },
 }
 export const THROTTLE = {
   /** Sideways authority with the throttle open and after lifting off. The hull only bites when it slows. */

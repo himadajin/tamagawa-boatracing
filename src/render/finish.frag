@@ -100,11 +100,25 @@ void main(){
    color+=glareGain>.0?texture2D(glare,uv).rgb*glareGain:halo*.018;
  }
  // Vertex movement is fast in the periphery. Never blur the route or the driver.
- float blur=motion*smoothstep(.24,.49,abs(xy.x))*(1.-smoothstep(.12,.58,uv.y));
+ // The faster the boat, the higher up the banks the streaks reach.
+ float rise=.4*clamp((motion-1.)*.5,0.,1.);
+ float blur=motion*smoothstep(.24,.49,abs(xy.x))*(1.-smoothstep(.12+rise,.58+rise,uv.y));
  // The sky of the space stages is too far away to smear.
  if(glareGain>.0&&texture2D(depthMap,uv).r>.99999)blur=0.;
  vec2 v=vec2(xy.x,uv.y-.65)*blur*.013;
- if(blur>.01) color=color*.46+.27*(texture2D(frame,uv-v).rgb+texture2D(frame,uv+v).rgb);
+ if(blur>.01){
+   vec3 smear=color*.46+.27*(texture2D(frame,uv-v).rgb+texture2D(frame,uv+v).rgb);
+   // A longer streak needs more samples, or it falls apart into separate copies.
+   if(motion>1.){
+     vec3 streak=color;
+     for(int i=1;i<5;i++){
+       vec2 reach=v*float(i)*.25;
+       streak+=texture2D(frame,uv-reach).rgb+texture2D(frame,uv+reach).rgb;
+     }
+     smear=mix(smear,streak/9.,min(1.,motion-1.));
+   }
+   color=smear;
+ }
  if(mist>.0){
    float d=viewDepth(uv);
    float v=1.-exp(-max(.0,min(182.,d)-14.)*mist*mist*.06);

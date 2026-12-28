@@ -1,3 +1,4 @@
+import { JUMP } from '../game/balance'
 import { FALLS } from '../game/landmarks'
 import { clamp, smooth } from '../game/math'
 import type { Place } from '../game/stages'
@@ -20,7 +21,7 @@ export class Drop {
       return
     }
     this.brink = FALLS.brink - p.offset
-    const airborne = b && b.airTime === 2.3 && p.offset < FALLS.rapid - 2
+    const airborne = b && b.launchHeight === JUMP.big.height && p.offset < FALLS.rapid - 2
     this.progress = this.brink > 0 ? 0 : airborne ? clamp(1 - b.air / b.airTime) : 1
     this.lower = FALLS.height * (this.progress * this.progress - 1)
   }
